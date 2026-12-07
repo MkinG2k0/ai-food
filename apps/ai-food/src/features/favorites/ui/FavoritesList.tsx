@@ -5,7 +5,7 @@ import { toast } from 'sonner';
 import {
   FoodMacrosBadges,
   resolveMealImageUris,
-  useMealImage,
+  useMealImageState,
 } from '@/entities/meal';
 import { BottomSheet, Button, Card, CardContent } from '@/shared/ui';
 import type { FavoriteFood } from '../model/favoriteFood';
@@ -42,7 +42,11 @@ function FavoriteCard({
   onSelect: (id: string) => void;
 }) {
   const imageUris = resolveMealImageUris(favorite);
-  const imageSrc = useMealImage(imageUris[0]);
+  const {
+    src: imageSrc,
+    loading: imageLoading,
+    onError: handleImageError,
+  } = useMealImageState(imageUris[0]);
   const showPhoto = Boolean(imageSrc);
   const photoCount = imageUris.length;
   const totals = favoriteTotals(favorite);
@@ -68,10 +72,11 @@ function FavoriteCard({
               src={imageSrc!}
               alt=""
               className="h-full w-full object-cover"
+              onError={handleImageError}
             />
-          ) : photoCount === 0 ? (
+          ) : imageLoading ? null : (
             <Utensils className="h-6 w-6 text-kbju-kcal" />
-          ) : null}
+          )}
           {showPhoto && photoCount > 1 && (
             <span className="absolute bottom-1 right-1 rounded bg-black/65 px-1.5 py-0.5 text-[10px] font-medium leading-none text-white">
               {photoCount}

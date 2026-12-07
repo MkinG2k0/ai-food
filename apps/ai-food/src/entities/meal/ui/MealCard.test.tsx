@@ -4,12 +4,18 @@ import { MemoryRouter } from 'react-router-dom';
 import type { Meal } from '@ai-food/shared-types';
 import { MealCard } from './MealCard';
 
-const { useMealImage } = vi.hoisted(() => ({
-  useMealImage: vi.fn(() => undefined as string | null | undefined),
+const { useMealImageState, onImageError } = vi.hoisted(() => ({
+  onImageError: vi.fn(),
+  useMealImageState: vi.fn(() => ({
+    src: null as string | null,
+    loading: false,
+    onError: () => {},
+  })),
 }));
 
 vi.mock('../model/useMealImage', () => ({
-  useMealImage,
+  useMealImage: () => null,
+  useMealImageState,
 }));
 
 const retryAnalyzeMeal = vi.fn();
@@ -79,8 +85,12 @@ function renderMealCard(meal: Meal) {
 
 describe('MealCard analyze lifecycle UI', () => {
   beforeEach(() => {
-    useMealImage.mockReset();
-    useMealImage.mockReturnValue(undefined);
+    onImageError.mockReset();
+    useMealImageState.mockReset().mockReturnValue({
+      src: null,
+      loading: false,
+      onError: onImageError,
+    });
     retryAnalyzeMeal.mockReset();
     retryAnalyzeMeal.mockResolvedValue(undefined);
   });
@@ -147,18 +157,35 @@ describe('MealCard analyze lifecycle UI', () => {
 
 describe('MealCard photo fallback', () => {
   beforeEach(() => {
-    useMealImage.mockReset();
-    useMealImage.mockReturnValue(undefined);
+    onImageError.mockReset();
+    useMealImageState.mockReset().mockReturnValue({
+      src: null,
+      loading: false,
+      onError: onImageError,
+    });
   });
 
-  it('shows food-type icon when there is no photo', () => {
+  it('shows pastel food-type icon when there is no photo', () => {
     renderMealCard(readyMeal({ foodType: 'soup', name: 'Суп куриный' }));
 
     expect(screen.getByRole('img', { name: 'Суп' })).toBeInTheDocument();
   });
 
-  it('does not treat a loading photo as missing', () => {
-    useMealImage.mockReturnValue(null);
+  it('shows utensils icon when there is no photo and foodType is undefined', () => {
+    const { container } = renderMealCard(
+      readyMeal({ foodType: undefined, name: 'Домашний обед' }),
+    );
+
+    expect(container.querySelector('img')).toBeNull();
+    expect(container.querySelector('svg')).toBeTruthy();
+  });
+
+  it('does not show fallback icon while a photo is still loading', () => {
+    useMealImageState.mockReturnValue({
+      src: null,
+      loading: true,
+      onError: onImageError,
+    });
 
     const { container } = renderMealCard(
       readyMeal({
@@ -172,8 +199,30 @@ describe('MealCard photo fallback', () => {
     expect(container.querySelector('svg')).toBeNull();
   });
 
-  it('keeps the photo when the image errors', () => {
-    useMealImage.mockReturnValue('capacitor://localhost/missing.jpg');
+  it('falls back to pastel food-type icon when photo lookup settles as missing', () => {
+    useMealImageState.mockReturnValue({
+      src: null,
+      loading: false,
+      onError: onImageError,
+    });
+
+    const { container } = renderMealCard(
+      readyMeal({
+        imageUri: 'meal-images/missing.jpg',
+        foodType: 'sandwich',
+      }),
+    );
+
+    expect(screen.getByRole('img', { name: 'Сэндвич' })).toBeInTheDocument();
+    expect(container.querySelector('img')).toBeNull();
+  });
+
+  it('calls onImageError when img fires error', () => {
+    useMealImageState.mockReturnValue({
+      src: 'capacitor://localhost/missing.jpg',
+      loading: false,
+      onError: onImageError,
+    });
 
     const { container } = renderMealCard(
       readyMeal({
@@ -187,10 +236,6 @@ describe('MealCard photo fallback', () => {
 
     fireEvent.error(photo!);
 
-    expect(screen.queryByRole('img', { name: 'Сэндвич' })).not.toBeInTheDocument();
-    expect(container.querySelector('img')).toHaveAttribute(
-      'src',
-      'capacitor://localhost/missing.jpg',
-    );
+    expect(onImageError).toHaveBeenCalledTimes(1);
   });
 });

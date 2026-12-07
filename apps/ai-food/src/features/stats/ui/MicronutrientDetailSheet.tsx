@@ -14,7 +14,12 @@ import {
   isVitaminMicronutrient,
   MICRONUTRIENT_LABELS,
 } from '@/entities/nutrition';
-import { mealDisplayName, useMealImage } from '@/entities/meal';
+import {
+  mealDisplayName,
+  mealFoodTypeUi,
+  useMealImageState,
+} from '@/entities/meal';
+import { cn } from '@/shared/lib';
 import { BottomSheet, Button } from '@/shared/ui';
 import {
   parseMicronutrientAmountDraft,
@@ -91,8 +96,15 @@ function RecentMealRow({
   amountLabel: string;
   onOpen: () => void;
 }) {
-  const imageSrc = useMealImage(meal.imageUri);
+  const {
+    src: imageSrc,
+    loading: imageLoading,
+    onError: handleImageError,
+  } = useMealImageState(meal.imageUri);
   const showPhoto = Boolean(imageSrc);
+  const foodTypeUi =
+    !showPhoto && !imageLoading ? mealFoodTypeUi(meal.foodType) : undefined;
+  const FoodTypeIcon = foodTypeUi?.Icon;
   const title = mealDisplayName(meal);
 
   return (
@@ -102,14 +114,25 @@ function RecentMealRow({
         onClick={onOpen}
         className="flex w-full items-center gap-3 rounded-xl px-1 py-2 text-left transition-colors hover:bg-muted/60 active:bg-muted"
       >
-        <div className="flex size-11 shrink-0 items-center justify-center overflow-hidden rounded-lg bg-muted">
+        <div
+          className={cn(
+            'flex size-11 shrink-0 items-center justify-center overflow-hidden rounded-lg bg-muted',
+            foodTypeUi?.tileClass,
+          )}
+        >
           {showPhoto ? (
             <img
               src={imageSrc!}
               alt=""
               className="size-full object-cover"
+              onError={handleImageError}
             />
-          ) : meal.imageUri ? null : (
+          ) : imageLoading ? null : foodTypeUi && FoodTypeIcon ? (
+            <FoodTypeIcon
+              className={cn('size-5', foodTypeUi.iconClass)}
+              aria-hidden
+            />
+          ) : (
             <Utensils className="size-4 text-muted-foreground" aria-hidden />
           )}
         </div>

@@ -5,7 +5,7 @@ import { Card, CardContent } from '@/shared/ui';
 import { useRetryAnalyzeMeal } from '@/features/save-meal';
 import { useAuthStore } from '@/features/auth';
 import { useTrackAnalyzeFailureUi } from '@/features/analytics';
-import { useMealImage } from '../model/useMealImage';
+import { useMealImageState } from '../model/useMealImage';
 import { resolveMealImageUris } from '../model/resolveMealImageUris';
 import { mealDisplayName } from '../model/mealDisplayName';
 import {
@@ -30,7 +30,11 @@ export function MealCard({ meal, entranceKey }: MealCardProps) {
   const retry = useRetryAnalyzeMeal();
   const imageUris = resolveMealImageUris(meal);
   const photoCount = imageUris.length;
-  const imageSrc = useMealImage(imageUris[0]);
+  const {
+    src: imageSrc,
+    loading: imageLoading,
+    onError: handleImageError,
+  } = useMealImageState(imageUris[0]);
   const isAnalyzing = mealShowsAnalyzeLoader(meal);
   const isError = mealShowsAnalyzeRetry(meal);
   const time = new Date(meal.timestamp).toLocaleTimeString([], {
@@ -105,12 +109,14 @@ export function MealCard({ meal, entranceKey }: MealCardProps) {
           meal={meal}
           time={time}
           imageSrc={imageSrc}
+          imageLoading={imageLoading}
           photoCount={photoCount}
           isAnalyzing={isAnalyzing}
           isError={isError}
           entranceKey={entranceKey}
           errorLabel={errorLabel}
           quotaCtaLabel={quotaCtaLabel}
+          onImageError={handleImageError}
           onRetry={handleRetry}
         />
       </CardContent>

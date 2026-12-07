@@ -35,7 +35,7 @@ export function MealDetailPage() {
   const meals = useDiaryStore((s) => s.meals);
   const meal = meals.find((m) => m.id === id);
   const imageUris = meal ? resolveMealImageUris(meal) : [];
-  const { srcs: imageSrcs } = useMealImages(imageUris);
+  const images = useMealImages(imageUris);
   const featureComposition = useSettingsStore((s) => s.featureComposition);
   const isFavorite = useFavoritesStore((s) =>
     meal ? s.isFavorite(meal.id) : false,
@@ -71,9 +71,11 @@ export function MealDetailPage() {
 
   const currentMeal = meal;
   const mealId = currentMeal.id;
-  const lightboxSrcs = imageSrcs.filter((s): s is string => Boolean(s));
+  const lightboxSrcs = images.srcs.filter((s): s is string => Boolean(s));
   const foodTypeUi =
-    imageUris.length === 0 ? mealFoodTypeUi(currentMeal.foodType) : undefined;
+    imageUris.length === 0 || (images.settled && lightboxSrcs.length === 0)
+      ? mealFoodTypeUi(currentMeal.foodType)
+      : undefined;
   const FoodTypeIcon = foodTypeUi?.Icon;
 
   function handleConfirmMealDelete() {
@@ -176,7 +178,11 @@ export function MealDetailPage() {
         }
       >
         {imageUris.length > 0 && (
-          <MealPhotoSlider imageUris={imageUris} onOpen={handleOpenPhoto} />
+          <MealPhotoSlider
+            imageUris={imageUris}
+            images={images}
+            onOpen={handleOpenPhoto}
+          />
         )}
 
         {foodTypeUi && FoodTypeIcon ? (

@@ -18,8 +18,12 @@ export {
   isMealAnalyzeInFlight,
   resetMealAnalyzeInFlight,
 } from './model/analyzeInFlight';
-export { useMealImage } from './model/useMealImage';
-export { useMealImages } from './model/useMealImages';
+export {
+  useMealImage,
+  useMealImageState,
+  type MealImageState,
+} from './model/useMealImage';
+export { useMealImages, type MealImagesResult } from './model/useMealImages';
 export { resolveMealImageUris } from './model/resolveMealImageUris';
 export { mealDisplayName } from './model/mealDisplayName';
 export { mealFoodTypeUi } from './model/mealFoodType';

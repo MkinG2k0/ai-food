@@ -11,11 +11,13 @@ export interface MealCardBodyProps {
   meal: Meal;
   time: string;
   imageSrc: string | null | undefined;
+  imageLoading?: boolean;
   photoCount: number;
   isAnalyzing: boolean;
   isError: boolean;
   entranceKey?: string;
   className?: string;
+  onImageError?: () => void;
   onRetry: (e: React.MouseEvent) => void;
   quotaCtaLabel: string;
   errorLabel: string;
@@ -25,20 +27,21 @@ export function MealCardBody({
   meal,
   time,
   imageSrc,
+  imageLoading = false,
   photoCount,
   isAnalyzing,
   isError,
   entranceKey,
   className,
+  onImageError,
   onRetry,
   quotaCtaLabel,
   errorLabel,
 }: MealCardBodyProps) {
-  // Temporary: a photo path always keeps the image. Do not swap it for an icon
-  // while the file read is still running or after the image errors.
   const showPhoto = Boolean(imageSrc);
+  const photoMissing = !showPhoto && !imageLoading;
   const foodTypeUi =
-    !isAnalyzing && !isError && photoCount === 0
+    !isAnalyzing && !isError && photoMissing
       ? mealFoodTypeUi(meal.foodType)
       : undefined;
   const FoodTypeIcon = foodTypeUi?.Icon;
@@ -71,17 +74,18 @@ export function MealCardBody({
             src={imageSrc!}
             alt=""
             className="h-full w-full object-cover"
+            onError={onImageError}
           />
         ) : isAnalyzing ? (
           <Loader2 className="h-6 w-6 text-kbju-kcal animate-spin" />
         ) : isError ? (
           <AlertCircle className="h-6 w-6 text-destructive" />
-        ) : foodTypeUi && FoodTypeIcon ? (
+        ) : imageLoading ? null : foodTypeUi && FoodTypeIcon ? (
           <FoodTypeIcon
             className={`h-7 w-7 ${foodTypeUi.iconClass}`}
             aria-hidden
           />
-        ) : photoCount > 0 ? null : (
+        ) : (
           <Utensils className="h-6 w-6 text-kbju-kcal" />
         )}
         {showPhoto && photoCount > 1 ? (

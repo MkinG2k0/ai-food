@@ -1,13 +1,19 @@
 import { useEffect, useRef, useState } from 'react';
-import { useMealImages } from '../model/useMealImages';
+import { useMealImages, type MealImagesResult } from '../model/useMealImages';
 
 export interface MealPhotoSliderProps {
   imageUris: string[];
+  images?: MealImagesResult;
   onOpen?: (index: number) => void;
 }
 
-export function MealPhotoSlider({ imageUris, onOpen }: MealPhotoSliderProps) {
-  const { srcs, settled } = useMealImages(imageUris);
+export function MealPhotoSlider({
+  imageUris,
+  images,
+  onOpen,
+}: MealPhotoSliderProps) {
+  const internalImages = useMealImages(images ? [] : imageUris);
+  const { srcs, settled, onImageError } = images ?? internalImages;
   const scrollerRef = useRef<HTMLDivElement>(null);
   const [index, setIndex] = useState(0);
   const count = imageUris.length;
@@ -53,6 +59,7 @@ export function MealPhotoSlider({ imageUris, onOpen }: MealPhotoSliderProps) {
           src={src!}
           alt=""
           className="w-full aspect-[4/3] object-cover"
+          onError={() => onImageError(i)}
         />
       </button>
     );
@@ -81,6 +88,7 @@ export function MealPhotoSlider({ imageUris, onOpen }: MealPhotoSliderProps) {
               alt=""
               className="w-full aspect-[4/3] object-cover"
               draggable={false}
+              onError={() => onImageError(i)}
             />
           </button>
         ))}
