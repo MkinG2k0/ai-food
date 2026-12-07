@@ -43,6 +43,26 @@ export function blobToBase64(blob: Blob): Promise<string> {
   });
 }
 
+async function blobToArrayBuffer(blob: Blob): Promise<ArrayBuffer> {
+  if (typeof blob.arrayBuffer === 'function') {
+    return blob.arrayBuffer();
+  }
+  return new Promise<ArrayBuffer>((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(reader.result as ArrayBuffer);
+    reader.onerror = () =>
+      reject(reader.error ?? new Error('Failed to read blob'));
+    reader.readAsArrayBuffer(blob);
+  });
+}
+
+async function blobToRetryFile(blob: Blob): Promise<File> {
+  const bytes = await blobToArrayBuffer(blob);
+  return new File([bytes], 'retry.jpg', {
+    type: blob.type || 'image/jpeg',
+  });
+}
+
 function base64ToUint8Array(base64: string): Uint8Array {
   const binary = atob(base64);
   const bytes = new Uint8Array(binary.length);
@@ -202,16 +222,12 @@ export async function loadMealImageAsFile(path: string): Promise<File | null> {
 
   const cached = memoryBlobCache.get(path);
   if (cached) {
-    const bytes = await cached.arrayBuffer();
-    return new File([bytes], 'retry.jpg', { type: cached.type || 'image/jpeg' });
+    return blobToRetryFile(cached);
   }
 
   const remoteBlob = await fetchRemotePhotoBlobDeduped(path);
   if (remoteBlob) {
-    const bytes = await remoteBlob.arrayBuffer();
-    return new File([bytes], 'retry.jpg', {
-      type: remoteBlob.type || 'image/jpeg',
-    });
+    return blobToRetryFile(remoteBlob);
   }
 
   return null;

@@ -194,4 +194,27 @@ describe('mealImage', () => {
     expect(file).toBeInstanceOf(File);
     expect(file!.size).toBe(10);
   });
+
+  it('loadMealImageAsFile falls back to FileReader when remote Blob lacks arrayBuffer()', async () => {
+    mockUserToken = 'jwt-token';
+    vi.stubEnv('VITE_AI_GATEWAY_URL', 'https://gw.example');
+    const uuid = '33333333-3333-4333-8333-333333333333';
+    readFile.mockRejectedValue(new Error('File does not exist.'));
+    writeFile.mockResolvedValue({ uri: `file:///meal-images/${uuid}.jpg` });
+    const blob = new Blob(['jpeg-bytes'], { type: 'image/jpeg' });
+    Object.defineProperty(blob, 'arrayBuffer', { value: undefined });
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockResolvedValue({
+        ok: true,
+        blob: async () => blob,
+      }),
+    );
+
+    const file = await loadMealImageAsFile(`meal-images/${uuid}.jpg`);
+
+    expect(file).toBeInstanceOf(File);
+    expect(file!.size).toBe(10);
+    expect(file!.type).toBe('image/jpeg');
+  });
 });
