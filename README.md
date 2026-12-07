@@ -8,7 +8,7 @@ Turborepo monorepo: фронт дневника питания + AI Gateway.
 | `openrouter-gateway` | `apps/ai-app` | Express → OpenRouter, auth, quota, billing, user-data sync |
 | `ai-web` | `apps/ai-web` | Next.js лендинг + admin UI |
 
-После входа данные аккаунта (дневник, профиль, вес, избранное) синхронизируются между устройствами. **Фото приёмов не синкаются** — остаются в Filesystem на устройстве. Подробнее: [`apps/ai-food/docs/USER-DATA-SYNC.md`](./apps/ai-food/docs/USER-DATA-SYNC.md).
+После входа данные аккаунта (дневник, профиль, вес, избранное, настройки и сжатые фото приёмов через S3) синхронизируются между устройствами. Подробнее: [`apps/ai-food/docs/USER-DATA-SYNC.md`](./apps/ai-food/docs/USER-DATA-SYNC.md).
 
 ## Setup
 

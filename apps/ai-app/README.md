@@ -1,7 +1,7 @@
 <!-- generated-by: gsd-doc-writer -->
 # openrouter-gateway
 
-HTTP-прокси к [OpenRouter](https://openrouter.ai) на Express для **ai-food**: ключ OpenRouter на сервере, food-роуты, auth/quota/billing, sync дневника/веса/избранного. **Blob-фото приёмов не хранятся** — только metadata/URI stubs. Канон sync: `apps/ai-food/docs/USER-DATA-SYNC.md`.
+HTTP-прокси к [OpenRouter](https://openrouter.ai) на Express для **ai-food**: ключ OpenRouter на сервере, food-роуты, auth/quota/billing, sync дневника/веса/избранного/настроек/серий и хранение/синхронизация фото приёмов в S3 для авторизованных пользователей. Канон sync: `apps/ai-food/docs/USER-DATA-SYNC.md`.
 
 ## Installation
 

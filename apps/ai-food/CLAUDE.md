@@ -3,15 +3,15 @@
 
 **AI Food**
 
-Web/PWA + Capacitor дневник питания (monorepo `apps/ai-food` + `apps/ai-app`): фото или текст → AI → приём в дневник. После входа данные аккаунта синхронизируются между устройствами; **фото приёмов не синкаются**.
+Web/PWA + Capacitor дневник питания (monorepo `apps/ai-food` + `apps/ai-app`): фото или текст → AI → приём в дневник. После входа данные аккаунта (включая сжатые фото приёмов через S3) синхронизируются между устройствами; показ фото друзьям за 7 дней — opt-in в настройках приватности.
 
-**Core Value:** Сфотографировал / описал еду → КБЖУ → сохранил; после логина дневник/вес/избранное/профиль восстанавливаются (**фото только на устройстве**).
+**Core Value:** Сфотографировал / описал еду → КБЖУ → сохранил; после логина дневник/вес/избранное/профиль/фото восстанавливаются, а при `DELETE /auth/me` удаляются с сервера и из S3.
 
 ### Constraints
 
 - **Tech stack**: pnpm + Turborepo; React/FSD/Vite + Express/Prisma
-- **Security**: `VITE_AI_GATEWAY_API_KEY` в бандле (техдолг); OpenRouter/T-Bank только на сервере
-- **Persistence**: Preferences + Filesystem локально; server sync профиля(+микро)/дневника/веса/избранного/настроек; **фото намеренно никогда не на сервере**
+- **Security**: `VITE_AI_GATEWAY_API_KEY` в бандле (техдолг); OpenRouter/T-Bank/S3 ключи только на сервере
+- **Persistence**: Preferences + Filesystem локально; server sync профиля(+микро)/дневника/веса/избранного/настроек и фото приёмов (S3 для авторизованных пользователей; гость — только устройство)
 - **Auth**: Telegram / demo; гость — только устройство
 - **Architecture**: food routes + `/user/*/sync` с `X-User-Token`
 - **Compatibility**: Web + Capacitor Android
@@ -385,8 +385,8 @@ Use atomic selectors; avoid destructuring the whole store in components.
 
 ## Cross-Cutting Concerns
 
-- Persistence: Capacitor Preferences (local cache) + server sync after login for diary / profile / weight / favorites (`docs/USER-DATA-SYNC.md`)
-- Images: Capacitor Filesystem — **not synced** between devices
+- Persistence: Capacitor Preferences (local cache) + server sync after login for diary / profile / weight / favorites / settings / streaks (`docs/USER-DATA-SYNC.md`)
+- Images: Capacitor Filesystem locally + private S3 sync for signed-in users (`sharePhotosToFriends` opt-in, deleted on `DELETE /auth/me`)
 - PWA: `vite-plugin-pwa`
 
 ---
@@ -402,7 +402,7 @@ Use atomic selectors; avoid destructuring the whole store in components.
 - **Путь:** `apps/ai-app` (`openrouter-gateway`)
 - **Роль:** Express → OpenRouter, food routes, auth/quota/billing, **user-data sync**
 - **Клиент:** `VITE_AI_GATEWAY_URL` + `VITE_AI_GATEWAY_API_KEY`; секреты только на сервере
-- **Sync:** дневник / вес / избранное / профиль(+микро) / настройки после логина; **фото приёмов намеренно никогда не синкаются**
+- **Sync:** дневник / вес / избранное / профиль(+микро) / настройки / фото приёмов (S3) после логина; показ фото друзьям только при включённом `sharePhotosToFriends`, очистка S3 при `DELETE /auth/me`
 - **Канон:** [`docs/AI-GATEWAY.md`](docs/AI-GATEWAY.md) · [`docs/USER-DATA-SYNC.md`](docs/USER-DATA-SYNC.md) · [`.planning/codebase/INTEGRATIONS.md`](.planning/codebase/INTEGRATIONS.md)
 
 Промпты и model — на gateway. Сжатие, XML/JSON parse, UX — на клиенте.

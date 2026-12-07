@@ -1,7 +1,7 @@
 export const SUPPORT_TELEGRAM_USERNAME = 'mk_dag';
 
 export const legalConfig = {
-  revisionDate: '2026-08-24',
+  revisionDate: '2026-12-07',
   sellerName: 'Муталимов Камал Тагирович',
   inn: '057201730918',
   ogrnip: '325050000157903',

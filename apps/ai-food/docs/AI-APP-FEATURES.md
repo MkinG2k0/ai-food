@@ -13,9 +13,9 @@ Core loop: фото или текст → AI (gateway /v1/food/*) → optimistic
 локальный дневник (Preferences) + sync на сервер после входа.
 
 После Telegram/demo login синхронизируются: профиль (profile+targets+
-micronutrientTargets), дневник, избранное, вес/goalKg, настройки UI.
-Фото приёмов НЕ синкаются и НЕ будут — только локальный Filesystem;
-в API — URI stubs. Гость — только устройство, без user-data API.
+micronutrientTargets), дневник, избранное, вес/goalKg, настройки UI,
+серии и сжатые фото приёмов (через приватный S3; показ друзьям за 7 дней
+— opt-in в разделе «Приватность»). Гость — только устройство, без user-data API.
 
 Экраны: /onboarding, /login, /consent, /subscribe, / (home), /stats,
 /settings, /favorites, /barcode|/scan, /meal/:id, item edit, /model-test.
@@ -31,9 +31,9 @@ stats+вес, settings, PWA, Android widgets, квоты AI + T-Bank лицен�
 
 ## One-liner
 
-**AI Food** — дневник питания: фото или текст → AI оценивает КБЖУ → приём на устройстве; после входа данные аккаунта (кроме **фото**) восстанавливаются на других устройствах.
+**AI Food** — дневник питания: фото или текст → AI оценивает КБЖУ → приём на устройстве; после входа данные аккаунта (включая фото блюд через S3) восстанавливаются на других устройствах.
 
-**Core value:** сфотографировал / описал еду → получил правдоподобные данные → сохранил → не потерял при смене телефона (фото нужно снимать заново / пока локально).
+**Core value:** сфотографировал / описал еду → получил правдоподобные данные → сохранил → не потерял при смене телефона.
 
 ---
 
@@ -62,9 +62,9 @@ stats+вес, settings, PWA, Android widgets, квоты AI + T-Bank лицен�
 | Дневник meals | Да (`POST /user/meals/sync`) |
 | Избранное | Да (`POST /user/favorites/sync`) |
 | Вес + goalKg | Да (`POST /user/weights/sync`) |
-| Settings / aiModel / custom instructions / flags / calendarRings | Да (`POST /user/settings/sync`) |
+| Settings / aiModel / custom instructions / flags / calendarRings / sharePhotosToFriends | Да (`POST /user/settings/sync`) |
 | Квоты / подписка | Да (`/usage`, `/billing/*`) |
-| **Фото блюд** | **Нет и не будет** — только локальные файлы; blob storage не планируется |
+| **Фото блюд** | Да для авторизованных пользователей (S3 `/user/photos/*`; для друзей за 7 дней — opt-in) |
 
 Гость: всё только на устройстве. Logout: wipe локальных user-данных (кроме deviceId) → `/onboarding`.
 
@@ -103,7 +103,7 @@ stats+вес, settings, PWA, Android widgets, квоты AI + T-Bank лицен�
 | `ai-food-favorites` | favorites + pendingDeletes | да |
 | `ai-food-weight` | entries, goalKg | да |
 | `ai-food-auth` | session + JWT | токен локально; User на сервере |
-| Filesystem `meal-images/` | фото приёмов | **нет (намеренно навсегда)** |
+| Filesystem `meal-images/` | фото приёмов | да (S3 для logged-in; локально для гостя) |
 
 ---
 
@@ -122,7 +122,6 @@ stats+вес, settings, PWA, Android widgets, квоты AI + T-Bank лицен�
 
 ## Явно НЕ в продукте
 
-- Sync / upload **файлов** фото приёмов на сервер — **permanent**, причина: **конфиденциальность** (снимки еды/окружения не кладём в центральное хранилище). Blob storage не планируется; в sync только URI-stubs
 - Medical-grade nutrition / UL-токсичность микронутриентов как меддиагноз
 - Health Connect / Apple Health
 - БАДы отдельным типом записи (пока не нужно)

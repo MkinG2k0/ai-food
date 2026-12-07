@@ -1,30 +1,31 @@
 # Server-side user data persistence
 
-**Последнее обновление:** 2026-08-13
+**Последнее обновление:** 2026-12-07
 
 ## Статус (кратко)
 
-После **входа** (`X-User-Token`) данные аккаунта **синхронизируются** между устройствами через gateway (`apps/ai-app` + Postgres).
+После **входа** (`X-User-Token`) данные аккаунта **синхронизируются** между устройствами через gateway (`apps/ai-app` + Postgres + S3 для фото приёмов).
 
 | Синхронизируется | Не синхронизируется |
 |------------------|---------------------|
-| Профиль питания `{ profile, targets, micronutrientTargets? }` | **Фото приёмов** (blobs) — только Capacitor Filesystem на устройстве; в sync уходят лишь URI-stubs |
-| Дневник `meals[]` | Гостевой режим без логина (только Preferences на устройстве) |
-| Избранное | `selectedDate`, model-test, deviceId generation |
+| Профиль питания `{ profile, targets, micronutrientTargets? }` | Гостевой режим без логина (только Preferences + Filesystem на устройстве) |
+| Дневник `meals[]` + **фото приёмов** (S3 + `MealPhoto`) | `selectedDate`, model-test, deviceId generation |
+| Избранное | |
 | Вес + `goalKg` | |
-| Настройки UI / `customInstructions` / `aiModel` / feature flags / `calendarRings` | |
+| Настройки UI / `customInstructions` / `aiModel` / feature flags / `calendarRings` / `sharePhotosToFriends` | |
 | Серия (заморозки, рекорд, celebration) | |
 | Auth / квоты / подписка | |
 
-**Главное для продукта:** после входа восстанавливаются профиль (вкл. микро), дневник, избранное, вес, настройки.
+**Главное для продукта:** после входа восстанавливаются профиль (вкл. микро), дневник с фото блюд, избранное, вес, настройки и серия.
 
-### Фото приёмов — locked product decision
+### Фото приёмов — S3 sync и приватность
 
-**Фото еды никогда не загружаются и не хранятся на сервере** (нет blob storage, нет sync файлов). В API уходят только URI-stubs; байты остаются в локальном Filesystem.
+**Сжатые фото приёмов авторизованных пользователей синхронизируются через приватное S3-хранилище** (`MealPhoto` в Postgres + S3 object key, доступ только по `X-User-Token`):
 
-**Почему:** конфиденциальность — снимки тарелки / кухни / окружения считаем чувствительными; не хотим централизованного хранилища фото пользователей. Это не временный пробел и не «потом добавим S3».
-
-Следствие UX: на новом устройстве дневник/КБЖУ восстанавливаются, превью-фото — нет (нужно снимать заново или жить без картинки).
+- При сохранении блюда с фото клиент загружает blob в `PUT /user/photos/:id`; при полном sync проверяет `POST /user/photos/missing` и догружает недостающие локальные фото, а при отсутствии файла на устройстве подгружает его через `GET /user/photos/:id`.
+- **Гости** (без `X-User-Token`): фото на сервер не загружаются и остаются только локально.
+- **Друзья:** по умолчанию фото скрыты (`sharePhotosToFriends: false`). При включении «Показывать друзьям фото еды» в Настройки → «Приватность» друзья могут получать фото приёмов за последние 7 дней через `GET /user/friends/:userId/photos/:photoId`.
+- **Удаление аккаунта:** `DELETE /auth/me` удаляет записи `MealPhoto` и объекты пользователя в S3.
 
 Детали триггеров и API — ниже. Sync **не** гейтится подпиской ([SUBSCRIPTION.md](./SUBSCRIPTION.md)).
 
@@ -50,7 +51,7 @@ Auth-паттерн: `X-User-Token` (как `PUT /auth/profile`).
 - LWW по `clientUpdatedAt` на уровне целого meal
 - Soft-delete tombstones (`deletedAt` + тот же clock)
 - Sync **не** требует подписки
-- Photo blobs **не** загружаются (только URI stubs) — **фото не синкаются**
+- Photo blobs загружаются и подтягиваются лениво через `/user/photos/*` (только для авторизованных пользователей)
 - Settings / `micronutrientTargets` — **Done** (P2)
 
 ---
@@ -117,14 +118,13 @@ Endpoint: `POST /user/streak/sync` — single-doc LWW на `User.clientStreak` +
 |-------|------------------|
 | `User` | `telegramId`, names, `photoUrl`, consent, **`nutritionProfile` Json** (profile+targets+micronutrientTargets?), **`clientSettings` Json**, **`settingsClientUpdatedAt`**, **`clientStreak` Json**, **`streakClientUpdatedAt`**, **`goalKg`**, subscription* |
 | `Meal` | client-cuid id, items Json, KBJU fields, `clientUpdatedAt`, soft-delete `deletedAt` |
+| `MealPhoto` | `id` (photo UUID), `userId`, `objectKey` (S3), `mimeType`, `sizeBytes` |
 | `WeightEntry` | id, date (YYYY-MM-DD), kg, `clientUpdatedAt`, soft-delete |
 | `Favorite` | id, sourceMealId, name, items Json, macros, image stubs, `clientUpdatedAt`, soft-delete |
 | `Device` | `deviceId`, optional `userId` |
 | `UsageEvent` | kind + device/user |
 | `Payment` / `PromoCode` / `AppSettings` | billing |
 | `GatewayRequest` | observability |
-
-**Нет** blob-хранилища фото приёмов — **намеренно навсегда** (только URI stubs).
 
 ### Already synced
 
@@ -133,6 +133,7 @@ Endpoint: `POST /user/streak/sync` — single-doc LWW на `User.clientStreak` +
 | Auth → `User` | Telegram / demo login → JWT |
 | Nutrition profile | `PUT /auth/profile` + `GET /auth/me` — `{ profile, targets, micronutrientTargets? }` |
 | Diary meals (P0) | `POST /user/meals/sync`; LWW + soft-delete |
+| Meal photos (S3) | `PUT /user/photos/:id`, `GET /user/photos/:id`, `POST /user/photos/missing` (+ `GET /user/friends/:userId/photos/:photoId` при `sharePhotosToFriends`) |
 | Weight + goalKg (P1) | `POST /user/weights/sync` |
 | Favorites (P1) | `POST /user/favorites/sync` |
 | Settings (P2) | `POST /user/settings/sync` |
@@ -149,7 +150,7 @@ Endpoint: `POST /user/streak/sync` — single-doc LWW на `User.clientStreak` +
 | **P0** | Diary `meals[]` | **Done** |
 | **P1** | Weight history + favorites | **Done** |
 | **P2** | Settings + `micronutrientTargets` | **Done** |
-| — | Meal photo blobs | **Won't do** — устройство only; URI stubs forever |
+| **P3** | Meal photo blobs (S3) | **Done** (authorized users; cleaned up on `DELETE /auth/me`) |
 
 Sync diary/manual/barcode/stats/settings **не** должен требовать `hasActiveSubscription`.
 
@@ -181,7 +182,7 @@ Sync diary/manual/barcode/stats/settings **не** должен требоват�
 | `disclaimers` Json? | `string[]` |
 | `customContent` String? | |
 | `customContentEntries` Json? | |
-| `imageUri` / `imageUris` String? / Json? | **stubs only** — local path или null; **blob upload не планируется** |
+| `imageUri` / `imageUris` String? / Json? | `meal-images/<uuid>.jpg` paths; UUID используется для S3 sync через `/user/photos/*` |
 | `clientUpdatedAt` DateTime | для LWW |
 | `deletedAt` DateTime? | soft-delete |
 | `createdAt` / `updatedAt` | server timestamps |
@@ -203,7 +204,7 @@ Sync diary/manual/barcode/stats/settings **не** должен требоват�
 
 Опционально позже: `GET/PUT/DELETE /user/meals/:id` для точечных UI-операций — не блокер P0.
 
-Images: передавать `imageUri`/`imageUris` как optional string/null stubs (на другом девайсе локальные пути бесполезны). **Загрузка blob-фото на сервер не делается и не планируется.**
+Images: в записях передаются `imageUri`/`imageUris` (пути `meal-images/<uuid>.jpg`), а сами сжатые файлы синхронизируются через `PUT /user/photos/:id`, `POST /user/photos/missing` и `GET /user/photos/:id` (S3).
 
 
 Threat mitigations: user scoping via token; monotonic `clientUpdatedAt`; no guest diary sync.
@@ -229,7 +230,7 @@ Multi-device: последний записавший meal целиком поб
 
 | Что | Почему |
 |-----|--------|
-| Meal photo **blobs** | **Намеренно никогда на сервере** — только Filesystem + URI stubs в meal/favorite sync |
+| Гостевые фото и данные (до логина) | В гостевом режиме без `X-User-Token` данные и фото остаются только на устройстве |
 | `selectedDate` (diary UI) | ephemeral navigation |
 | `ai-food-model-test` | dev UI |
 | `deviceId` generation | локальный id; на сервере — `Device` row |
@@ -246,13 +247,12 @@ Multi-device: последний записавший meal целиком поб
 | **B** | Diary P0 | Done |
 | **C** | Weight + favorites | Done |
 | **D** | Settings P2 | Done: `POST /user/settings/sync` |
-| — | Images | **Cancelled** — photos stay on device forever |
+| **E** | Meal photo blobs (S3) | Done: `/user/photos/*`, opt-in friend photo sharing, `DELETE /auth/me` cleanup |
 
 ---
 
 ## 7. Remaining out of scope
 
-- Meal photo blob upload (**permanent product decision** — не P3)
 - Per-field live sync while editing meal UI
 - Subscription gate on user-data sync
 

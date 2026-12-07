@@ -13,6 +13,29 @@ export interface NewsRelease {
 /** User-facing changelog; newest first. Update manually when shipping features. */
 export const NEWS_CHANGELOG: NewsRelease[] = [
   {
+    date: '2026-12-07',
+    title: 'Синхронизация фото',
+    emoji: '📷',
+    items: [
+      {
+        emoji: '☁️',
+        text: 'Фотографии блюд синхронизируются между устройствами после входа в аккаунт',
+      },
+      {
+        emoji: '🔒',
+        text: 'В настройках появился раздел «Приватность» — можно разрешить друзьям видеть фото ваших приёмов за 7 дней (по умолчанию выключено)',
+      },
+      {
+        emoji: '🖼️',
+        text: 'В профиле друга фото блюд открываются в полноэкранном просмотре',
+      },
+      {
+        emoji: '🤖',
+        text: 'Android-сборка 1.0.19',
+      },
+    ],
+  },
+  {
     date: '2026-11-27',
     title: 'Сообщения об ошибках',
     emoji: '📮',

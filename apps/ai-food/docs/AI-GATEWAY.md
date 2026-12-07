@@ -1,6 +1,6 @@
 # AI Gateway (sibling backend)
 
-**Последнее обновление:** 2026-08-13
+**Последнее обновление:** 2026-12-07
 
 ## Что это
 
@@ -10,8 +10,8 @@
 |---|---|
 | Путь | `apps/ai-app` |
 | npm-пакет | `openrouter-gateway` |
-| Роль | HTTP-прокси к [OpenRouter](https://openrouter.ai) + **food domain endpoints** + Telegram/demo auth, guest quota, billing, **user-data sync** (meals / weight / favorites) |
-| Не делает | UI дневника; сжатие фото и парсинг XML/JSON ответа; **хранилище blob-фото** (фото остаются на устройстве) |
+| Роль | HTTP-прокси к [OpenRouter](https://openrouter.ai) + **food domain endpoints** + Telegram/demo auth, guest quota, billing, **user-data sync** (meals / weight / favorites / settings / streaks / S3 meal photos) |
+| Не делает | UI дневника; сжатие фото на клиенте и парсинг XML/JSON ответа |
 
 **Разделение ответственности:**
 
@@ -21,7 +21,7 @@
 | `OPENROUTER_MODEL` + temperature `0` | Парсинг XML/JSON КБЖУ, feature-masking |
 | `POST /v1/food/analyze\|refine\|ask` | Auth/quota headers, UX ошибок |
 | Generic `POST /v1/chat/completions` (onboarding и пр.) | Локальный кэш Preferences + Filesystem |
-| `POST /user/meals\|weights\|favorites/sync`, auth profile | Триггеры sync; **фото только локально** |
+| `POST /user/*` sync, `/user/photos/*` (S3), auth profile | Триггеры sync + фоновая догрузка/подгрузка фото |
 
 ## Связка
 
@@ -89,6 +89,10 @@ ai-app (openrouter-gateway)
 | `POST` | `/billing/tbank/notification` | Token T-Bank | Активация лицензии |
 | `GET` | `/billing/status` | `X-User-Token` | Статус лицензии |
 | `POST` | `/billing/sync` | `X-User-Token` | GetState / mock confirm |
+| `POST` | `/user/photos/missing` | `X-User-Token` | Список `id` фото, отсутствующих в S3 |
+| `PUT` | `/user/photos/:id` | `X-User-Token` | Загрузка сжатого фото приёма в S3 |
+| `GET` | `/user/photos/:id` | `X-User-Token` | Скачивание фото приёма владельцем |
+| `GET` | `/user/friends/:userId/photos/:photoId` | `X-User-Token` | Фото друга за последние 7 дней (если включён `sharePhotosToFriends`) |
 | `GET` | `/v1/models` | да* | список моделей OpenRouter |
 | `POST` | `/v1/embeddings` | да* | embeddings |
 | `POST` | `/v1/chat/completions` | да* + quota | Generic proxy (JSON или SSE); клиент шлёт `model`/`messages` — используется onboarding и legacy callers |
@@ -149,13 +153,13 @@ apps/ai-app/
 
 1. **Auth:** идентичность и квоты — через `X-User-Token` (JWT после Telegram/demo). Shared `VITE_AI_GATEWAY_API_KEY` — app-level gate (не user secret); OpenRouter-ключ и `TBANK_PASSWORD` — только на сервере. Не считаем client API key блокером при user auth.
 2. **Food prompts SoT на сервере** (`src/food/*`); клиент сжимает фото и парсит ответ. Settings `aiModel` UI может оставаться, но food-вызовы его не отправляют.
-3. **Фото приёмов** на gateway/S3 не сохраняются — только транзитный analyze; причина: конфиденциальность ([USER-DATA-SYNC.md](./USER-DATA-SYNC.md)).
+3. **Фото приёмов** в `/v1/food/analyze` job не сохраняются; для синхронизации между устройствами авторизованных пользователей сжатые фото хранятся отдельно в приватном S3 (`/user/photos/*`) и удаляются при `DELETE /auth/me` ([USER-DATA-SYNC.md](./USER-DATA-SYNC.md)).
 4. **Monorepo** — gateway + фронт в одном репо (`apps/ai-app`, `apps/ai-food`). Onboarding micronutrients ещё на `/v1/chat/completions`.
 
 ## См. также
 
 - [SUBSCRIPTION.md](./SUBSCRIPTION.md) — годовая лицензия / квоты
-- [USER-DATA-SYNC.md](./USER-DATA-SYNC.md) — sync профиля(+микро) / дневника / веса / избранного / настроек; **фото приёмов намеренно никогда не на сервере (конфиденциальность)**
+- [USER-DATA-SYNC.md](./USER-DATA-SYNC.md) — sync профиля(+микро) / дневника / веса / избранного / настроек / серий / фото в S3
 - [STORE-REVIEW.md](./STORE-REVIEW.md) — чеклист Play / App Store
 
 ## Команды (бэк)
