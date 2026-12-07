@@ -7,7 +7,7 @@ import { useProfileStore } from '@/features/onboarding';
 import { useSettingsStore } from '@/features/settings';
 import { StreakSheet, useStreak } from '@/features/streak';
 import { FriendsBellButton } from '@/features/friends';
-import { isSameDay, useSearchParamSheet } from '@/shared/lib';
+import { isDevFastStartEnabled, isSameDay, useSearchParamSheet } from '@/shared/lib';
 import { WeekStrip } from './WeekStrip';
 import { NutritionSummaryCard } from './NutritionSummaryCard';
 import { DailyBudgetSheet } from './DailyBudgetSheet';
@@ -76,6 +76,7 @@ export function DailyHeader({
   );
 
   useEffect(() => {
+    if (isDevFastStartEnabled()) return;
     if (!hydrated || !streakSnapshot.shouldCelebrate) return;
     openStreakSheet();
     markCelebrated(localDateKey(new Date()));

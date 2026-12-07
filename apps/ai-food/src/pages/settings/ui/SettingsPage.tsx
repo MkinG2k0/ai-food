@@ -137,6 +137,7 @@ export function SettingsPage() {
   const [profileOpen, setProfileOpen] = useState(false);
   const [calendarRingsOpen, setCalendarRingsOpen] = useState(false);
   const [analysisOpen, setAnalysisOpen] = useState(false);
+  const [privacyOpen, setPrivacyOpen] = useState(false);
   const [dataOpen, setDataOpen] = useState(false);
   const [aboutOpen, setAboutOpen] = useState(false);
   const [pendingImport, setPendingImport] = useState<ReturnType<
@@ -163,6 +164,8 @@ export function SettingsPage() {
   const setFeatureHealthiness = useSettingsStore((s) => s.setFeatureHealthiness);
   const featureComposition = useSettingsStore((s) => s.featureComposition);
   const setFeatureComposition = useSettingsStore((s) => s.setFeatureComposition);
+  const sharePhotosToFriends = useSettingsStore((s) => s.sharePhotosToFriends);
+  const setSharePhotosToFriends = useSettingsStore((s) => s.setSharePhotosToFriends);
   const calendarRings = useSettingsStore((s) => s.calendarRings);
   const setCalendarRing = useSettingsStore((s) => s.setCalendarRing);
   const reminders = useSettingsStore((s) => s.reminders);
@@ -858,6 +861,43 @@ export function SettingsPage() {
               </div>
               */}
             </>
+          )}
+        </section>
+
+        <section className="space-y-3">
+          <button
+            type="button"
+            className="flex w-full items-center justify-between gap-2 text-left"
+            aria-expanded={privacyOpen}
+            onClick={() => setPrivacyOpen((open) => !open)}
+          >
+            <h2 className="text-sm font-medium leading-none">Приватность</h2>
+            <ChevronDown
+              className={`h-4 w-4 shrink-0 text-muted-foreground transition-transform ${
+                privacyOpen ? 'rotate-180' : ''
+              }`}
+            />
+          </button>
+          {privacyOpen && (
+            <label className="flex items-start gap-3 cursor-pointer">
+              <Checkbox
+                className="mt-1"
+                checked={sharePhotosToFriends}
+                onCheckedChange={(value) => {
+                  setSharePhotosToFriends(value === true);
+                  queueSettingsSoon();
+                }}
+              />
+              <span className="space-y-0.5">
+                <span className="block text-sm font-medium">
+                  Показывать друзьям фото еды
+                </span>
+                <span className="block text-sm text-muted-foreground">
+                  Друзья смогут видеть фотографии ваших приёмов за последние 7
+                  дней. По умолчанию выключено.
+                </span>
+              </span>
+            </label>
           )}
         </section>
 

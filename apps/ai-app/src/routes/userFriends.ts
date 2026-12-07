@@ -10,11 +10,15 @@ import {
   allowsDevSelfFriendRequest,
   buildFriendProfile,
   displayName,
+  friendMealsWindowStart,
   listAcceptedFriends,
+  parseSharePhotosToFriends,
   removeFriendship,
   resolveFriendTarget,
   type FriendRequestItem,
 } from '../lib/friends.js';
+import { extractMealPhotoIds, isValidPhotoId } from '../lib/photoValidation.js';
+import { getPhotoStorage } from '../lib/s3Photos.js';
 
 export const userFriendsRouter = Router();
 
@@ -271,5 +275,78 @@ userFriendsRouter.get(
     }
 
     res.status(200).json(profile);
+  }),
+);
+
+userFriendsRouter.get(
+  '/:userId/photos/:photoId',
+  asyncHandler(async (req, res) => {
+    const payload = await requireUser(req);
+    const friendUserId = req.params.userId;
+    const rawPhotoId = req.params.photoId ?? '';
+    if (!isValidPhotoId(rawPhotoId)) {
+      throw new ApiError(400, 'VALIDATION_ERROR', 'Invalid photo id.');
+    }
+    const photoId = rawPhotoId.toLowerCase();
+
+    const prisma = requireDb();
+    const storage = getPhotoStorage();
+
+    const isFriend = await assertFriendship(prisma, payload.sub, friendUserId);
+    if (!isFriend) {
+      throw new ApiError(
+        403,
+        'FRIENDS_ONLY',
+        'Photos are available to friends only.',
+      );
+    }
+
+    const friend = await prisma.user.findUnique({
+      where: { id: friendUserId },
+      select: { clientSettings: true },
+    });
+    if (!friend) {
+      throw new ApiError(404, 'NOT_FOUND', 'User not found.');
+    }
+    if (!parseSharePhotosToFriends(friend.clientSettings)) {
+      throw new ApiError(
+        403,
+        'PHOTOS_PRIVATE',
+        'Friend has disabled meal photo sharing.',
+      );
+    }
+
+    const photo = await prisma.mealPhoto.findUnique({
+      where: { id: photoId },
+    });
+    if (!photo || photo.userId !== friendUserId) {
+      throw new ApiError(404, 'NOT_FOUND', 'Photo not found.');
+    }
+
+    const recentMeals = await prisma.meal.findMany({
+      where: {
+        userId: friendUserId,
+        deletedAt: null,
+        status: 'ready',
+        timestamp: { gte: friendMealsWindowStart() },
+      },
+      select: { imageUri: true, imageUris: true },
+    });
+    const attached = recentMeals.some((meal) =>
+      extractMealPhotoIds(meal).includes(photoId),
+    );
+    if (!attached) {
+      throw new ApiError(404, 'NOT_FOUND', 'Photo not found.');
+    }
+
+    const obj = await storage.getObject(photo.objectKey);
+    if (!obj) {
+      throw new ApiError(404, 'NOT_FOUND', 'Photo not found.');
+    }
+
+    res.setHeader('Content-Type', photo.mimeType);
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('Cache-Control', 'private, no-store');
+    res.status(200).send(obj.body);
   }),
 );

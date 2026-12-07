@@ -1,9 +1,16 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { ChevronRight } from 'lucide-react';
 import { localDateKey } from '@/entities/streak';
-import { ProgressRings, RING_COLORS, type KbjuRingKey } from '@/shared/ui';
+import { fetchFriendMealPhotoBlobApi } from '@/shared/lib';
+import {
+  ImageLightbox,
+  ProgressRings,
+  RING_COLORS,
+  type KbjuRingKey,
+} from '@/shared/ui';
 import type { FriendProfileMeal } from '../api/friendsApi';
 import { mealDaypartUi } from '../model/mealDaypart';
+import { useFriendMealPhoto } from '../model/useFriendMealPhoto';
 import {
   FriendDayGoalSheet,
   type FriendDayGoal,
@@ -19,6 +26,7 @@ type FriendTargets = {
 type FriendProfileMealsProps = {
   meals: FriendProfileMeal[];
   targets: FriendTargets | null;
+  friendUserId?: string;
 };
 
 type DayGroup = {
@@ -146,7 +154,43 @@ function toGoalDay(day: DayGroup, goals: FriendTargets): FriendDayGoal {
   };
 }
 
-function MealThumb({ timestamp }: { timestamp: string }) {
+function MealThumb({
+  timestamp,
+  friendUserId,
+  photoIds,
+  onOpenPhoto,
+}: {
+  timestamp: string;
+  friendUserId?: string;
+  photoIds?: string[];
+  onOpenPhoto?: (firstSrc: string) => void;
+}) {
+  const firstId = photoIds?.[0];
+  const photoSrc = useFriendMealPhoto(friendUserId, firstId);
+  const photoCount = photoIds?.length ?? 0;
+
+  if (photoSrc) {
+    return (
+      <button
+        type="button"
+        onClick={() => onOpenPhoto?.(photoSrc)}
+        className="relative h-16 w-16 shrink-0 overflow-hidden rounded-2xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+        aria-label="Открыть фото блюда"
+      >
+        <img
+          src={photoSrc}
+          alt=""
+          className="h-full w-full object-cover"
+        />
+        {photoCount > 1 ? (
+          <span className="absolute bottom-1 right-1 rounded bg-black/65 px-1.5 py-0.5 text-[10px] font-medium leading-none text-white">
+            {photoCount}
+          </span>
+        ) : null}
+      </button>
+    );
+  }
+
   const { label, Icon, tileClass, iconClass } = mealDaypartUi(timestamp);
   return (
     <div
@@ -222,9 +266,56 @@ function MacroPills({
 export function FriendProfileMeals({
   meals,
   targets,
+  friendUserId,
 }: FriendProfileMealsProps) {
   const [sheetDay, setSheetDay] = useState<FriendDayGoal | null>(null);
   const [sheetOpen, setSheetOpen] = useState(false);
+  const [lightboxOpen, setLightboxOpen] = useState(false);
+  const [lightboxSrcs, setLightboxSrcs] = useState<string[]>([]);
+  const extraLightboxUrlsRef = useRef<string[]>([]);
+  const lightboxReqRef = useRef(0);
+
+  const revokeExtraLightboxUrls = () => {
+    for (const url of extraLightboxUrlsRef.current) {
+      if (url.startsWith('blob:')) URL.revokeObjectURL(url);
+    }
+    extraLightboxUrlsRef.current = [];
+  };
+
+  useEffect(() => revokeExtraLightboxUrls, []);
+
+  const handleCloseLightbox = () => {
+    lightboxReqRef.current += 1;
+    setLightboxOpen(false);
+    setLightboxSrcs([]);
+    revokeExtraLightboxUrls();
+  };
+
+  const handleOpenPhoto = (meal: FriendProfileMeal, firstSrc: string) => {
+    revokeExtraLightboxUrls();
+    const reqId = ++lightboxReqRef.current;
+    setLightboxSrcs([firstSrc]);
+    setLightboxOpen(true);
+
+    const rest = meal.photoIds?.slice(1) ?? [];
+    if (!friendUserId || rest.length === 0) return;
+
+    void Promise.all(
+      rest.map((id) => fetchFriendMealPhotoBlobApi(friendUserId, id)),
+    ).then((blobs) => {
+      const urls = blobs
+        .filter((b): b is Blob => Boolean(b))
+        .map((b) => URL.createObjectURL(b));
+      if (lightboxReqRef.current !== reqId) {
+        for (const u of urls) URL.revokeObjectURL(u);
+        return;
+      }
+      extraLightboxUrlsRef.current = urls;
+      if (urls.length > 0) {
+        setLightboxSrcs([firstSrc, ...urls]);
+      }
+    });
+  };
 
   if (meals.length === 0) {
     return (
@@ -294,7 +385,12 @@ export function FriendProfileMeals({
                   key={meal.id}
                   className="flex gap-3 rounded-2xl border border-border/60 bg-card p-2.5 shadow-sm"
                 >
-                  <MealThumb timestamp={meal.timestamp} />
+                  <MealThumb
+                    timestamp={meal.timestamp}
+                    friendUserId={friendUserId}
+                    photoIds={meal.photoIds}
+                    onOpenPhoto={(firstSrc) => handleOpenPhoto(meal, firstSrc)}
+                  />
                   <div className="flex min-w-0 flex-1 flex-col justify-between gap-0.5 py-0.5">
                     <p className="truncate text-sm font-medium">
                       {meal.name?.trim() || 'Приём пищи'}
@@ -319,6 +415,14 @@ export function FriendProfileMeals({
         onClose={() => setSheetOpen(false)}
         day={sheetDay}
       />
+      {lightboxSrcs.length > 0 && (
+        <ImageLightbox
+          open={lightboxOpen}
+          srcs={lightboxSrcs}
+          initialIndex={0}
+          onClose={handleCloseLightbox}
+        />
+      )}
     </div>
   );
 }

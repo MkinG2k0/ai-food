@@ -10,3 +10,5 @@ export {
   reconcileNutritionProfileAfterLogin,
   type NutritionProfileLoginSource,
 } from './model/reconcileNutritionProfileAfterLogin';
+export { calculateTargets } from './model/calculateTargets';
+export { createDefaultProfile, todayLocalYmd } from './model/defaultProfile';

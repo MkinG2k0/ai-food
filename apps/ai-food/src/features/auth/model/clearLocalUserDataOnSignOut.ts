@@ -20,7 +20,7 @@ import {
   useSettingsStore,
 } from '@/features/settings';
 import { useWeightStore } from '@/features/stats';
-import { queryClient } from '@/shared/lib';
+import { clearMealImageMemoryCache, queryClient } from '@/shared/lib';
 import { clearUsageCache } from '../api/fetchUsage';
 
 const MEAL_IMAGES_DIR = 'meal-images';
@@ -47,6 +47,7 @@ export function clearLocalUserDataOnSignOut(): void {
     featureComposition: true,
     calendarRings: { ...DEFAULT_CALENDAR_RINGS },
     statsMicronutrientIds: [...DEFAULT_STATS_MICRONUTRIENT_IDS],
+    sharePhotosToFriends: false,
     clientUpdatedAt: SETTINGS_EPOCH_ISO,
   });
 
@@ -67,4 +68,5 @@ export function clearLocalUserDataOnSignOut(): void {
   }).catch(() => {
     // dir may not exist
   });
+  clearMealImageMemoryCache();
 }

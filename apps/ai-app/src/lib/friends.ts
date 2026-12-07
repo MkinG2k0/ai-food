@@ -1,4 +1,5 @@
 import type { PrismaClient } from '../generated/prisma/client.js';
+import { extractMealPhotoIds } from './photoValidation.js';
 import { settingsPayloadSchema } from './settingsSync.js';
 
 export type FriendTarget = {
@@ -36,6 +37,7 @@ export type FriendProfileMeal = {
   protein: number;
   fat: number;
   carbs: number;
+  photoIds?: string[];
 };
 
 export type FriendProfile = {
@@ -104,7 +106,14 @@ export function parseSharePhotosToFriends(clientSettings: unknown): boolean {
       (clientSettings as { sharePhotosToFriends?: unknown }).sharePhotosToFriends,
     );
   }
-  return true;
+  return false;
+}
+
+export function friendMealsWindowStart(now = new Date()): Date {
+  const since = new Date(now);
+  since.setUTCDate(since.getUTCDate() - 7);
+  since.setUTCHours(0, 0, 0, 0);
+  return since;
 }
 
 export function sumMealMacros(items: unknown): {
@@ -284,9 +293,8 @@ export async function buildFriendProfile(
   });
   if (!user) return null;
 
-  const since = new Date();
-  since.setUTCDate(since.getUTCDate() - 7);
-  since.setUTCHours(0, 0, 0, 0);
+  const since = friendMealsWindowStart();
+  const sharePhotos = parseSharePhotosToFriends(user.clientSettings);
 
   const [meals, latestWeight, weightRows] = await Promise.all([
     prisma.meal.findMany({
@@ -303,6 +311,8 @@ export async function buildFriendProfile(
         name: true,
         items: true,
         totalCalories: true,
+        imageUri: true,
+        imageUris: true,
       },
     }),
     prisma.weightEntry.findFirst({
@@ -321,6 +331,29 @@ export async function buildFriendProfile(
     }),
   ]);
 
+  let existingPhotoIds = new Set<string>();
+  const candidatePhotoIdsByMeal = new Map<string, string[]>();
+  if (sharePhotos) {
+    const allIds = new Set<string>();
+    for (const meal of meals) {
+      const ids = extractMealPhotoIds(meal);
+      if (ids.length > 0) {
+        candidatePhotoIdsByMeal.set(meal.id, ids);
+        for (const id of ids) allIds.add(id);
+      }
+    }
+    if (allIds.size > 0) {
+      const photoRows = await prisma.mealPhoto.findMany({
+        where: {
+          userId: friendUserId,
+          id: { in: [...allIds] },
+        },
+        select: { id: true },
+      });
+      existingPhotoIds = new Set(photoRows.map((p) => p.id));
+    }
+  }
+
   return {
     userId: user.id,
     displayName: displayName(user),
@@ -330,9 +363,14 @@ export async function buildFriendProfile(
     weightKg: latestWeight?.kg ?? null,
     weights: uniqueWeightsByDate(weightRows),
     targets: parseNutritionTargets(user.nutritionProfile),
-    sharePhotosToFriends: parseSharePhotosToFriends(user.clientSettings),
+    sharePhotosToFriends: sharePhotos,
     meals: meals.map((meal) => {
       const macros = sumMealMacros(meal.items);
+      const photoIds = sharePhotos
+        ? (candidatePhotoIdsByMeal.get(meal.id) ?? []).filter((id) =>
+            existingPhotoIds.has(id),
+          )
+        : [];
       return {
         id: meal.id,
         timestamp: meal.timestamp.toISOString(),
@@ -341,6 +379,7 @@ export async function buildFriendProfile(
         protein: macros.protein,
         fat: macros.fat,
         carbs: macros.carbs,
+        ...(photoIds.length > 0 ? { photoIds } : {}),
       };
     }),
   };

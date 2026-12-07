@@ -1,6 +1,7 @@
-import { describe, expect, it } from 'vitest';
-import { fireEvent, render, screen } from '@testing-library/react';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { localDateKey } from '@/entities/streak';
+import * as sharedLib from '@/shared/lib';
 import { FriendProfileMeals } from './FriendProfileMeals';
 import type { FriendProfileMeal } from '../api/friendsApi';
 
@@ -30,6 +31,10 @@ function meal(
 }
 
 describe('FriendProfileMeals', () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
   it('shows empty copy when there are no meals', () => {
     render(<FriendProfileMeals meals={[]} targets={targets} />);
     expect(
@@ -110,5 +115,34 @@ describe('FriendProfileMeals', () => {
     expect(screen.getByLabelText('Завтрак')).toBeInTheDocument();
     expect(screen.getByText('Омлет')).toBeInTheDocument();
     expect(screen.queryByText('цель')).not.toBeInTheDocument();
+  });
+
+  it('loads and renders friend meal photo when photoIds and friendUserId provided', async () => {
+    const spy = vi
+      .spyOn(sharedLib, 'fetchFriendMealPhotoBlobApi')
+      .mockResolvedValue(new Blob(['img'], { type: 'image/jpeg' }));
+    const photoId = '11111111-1111-4111-8111-111111111111';
+
+    render(
+      <FriendProfileMeals
+        friendUserId="friend-1"
+        meals={[
+          meal({
+            id: 'm1',
+            timestamp: at(8, 15).toISOString(),
+            name: 'Омлет',
+            photoIds: [photoId],
+          }),
+        ]}
+        targets={targets}
+      />,
+    );
+
+    await waitFor(() => {
+      expect(spy).toHaveBeenCalledWith('friend-1', photoId);
+      expect(
+        screen.getByRole('button', { name: 'Открыть фото блюда' }),
+      ).toBeInTheDocument();
+    });
   });
 });

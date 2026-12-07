@@ -42,6 +42,7 @@ export default defineConfig({
       VITE_AI_GATEWAY_API_KEY:
         process.env.VITE_AI_GATEWAY_API_KEY ?? 'e2e-test-key',
       VITE_AUTH_MOCK: process.env.VITE_AUTH_MOCK ?? 'true',
+      VITE_DEV_FAST_START: process.env.VITE_DEV_FAST_START ?? 'false',
     },
   },
 });

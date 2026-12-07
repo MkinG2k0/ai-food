@@ -8,10 +8,14 @@ export const CLIENT_DEBUG_SNAPSHOT_VERSION = 1 as const;
 /** Stay under the gateway JSON body limit (32mb) with room for the report text. */
 export const MAX_CLIENT_DEBUG_SNAPSHOT_CHARS = 24_000_000;
 
+/** Diary and weight history older than this stay on the device and out of the report. */
+export const DEBUG_HISTORY_MONTHS = 3;
+/** Spread across each calendar month inside that window. */
+export const MEALS_PER_MONTH = 5;
 /** Oldest, middle, and newest meals. Two photos from each, when they exist. */
 export const MEAL_PHOTO_RANGE_COUNT = 3;
 export const MEAL_PHOTOS_PER_RANGE = 2;
-/** Base64 chars for sampled photos. The diary and file list stay complete. */
+/** Base64 chars for sampled photos. */
 export const MEAL_PHOTO_BASE64_BUDGET = 8_000_000;
 const OMIT_IDB_STRING_CHARS = 4_096;
 
@@ -222,6 +226,128 @@ async function readPreferences(): Promise<Record<string, string>> {
   return out;
 }
 
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+export function historyCutoff(now: number): Date {
+  const date = new Date(now);
+  date.setMonth(date.getMonth() - DEBUG_HISTORY_MONTHS);
+  return date;
+}
+
+function localYmd(time: number): string {
+  const date = new Date(time);
+  const month = String(date.getMonth() + 1).padStart(2, '0');
+  const day = String(date.getDate()).padStart(2, '0');
+  return `${date.getFullYear()}-${month}-${day}`;
+}
+
+function spreadTake<T>(items: T[], count: number): T[] {
+  if (items.length <= count) return items;
+  const indexes = new Set<number>();
+  for (let i = 0; i < count; i += 1) {
+    indexes.add(Math.round((i * (items.length - 1)) / (count - 1)));
+  }
+  return [...indexes].sort((a, b) => a - b).map((index) => items[index]);
+}
+
+/** Last 3 months, 5 meals spread across each month. Meals without a date are dropped. */
+export function sampleMealsForDebug(meals: unknown[], now: number): unknown[] {
+  const cutoff = historyCutoff(now).getTime();
+  const recent: Array<{ meal: unknown; at: number }> = [];
+  for (const meal of meals) {
+    if (!isRecord(meal) || typeof meal.timestamp !== 'string') continue;
+    const at = Date.parse(meal.timestamp);
+    if (!Number.isFinite(at) || at < cutoff) continue;
+    recent.push({ meal, at });
+  }
+  const byMonth = new Map<string, Array<{ meal: unknown; at: number }>>();
+  for (const item of recent) {
+    const date = new Date(item.at);
+    const key = `${date.getFullYear()}-${date.getMonth()}`;
+    const list = byMonth.get(key) ?? [];
+    list.push(item);
+    byMonth.set(key, list);
+  }
+  const picked: Array<{ meal: unknown; at: number }> = [];
+  for (const list of byMonth.values()) {
+    list.sort((a, b) => a.at - b.at);
+    picked.push(...spreadTake(list, MEALS_PER_MONTH));
+  }
+  picked.sort((a, b) => a.at - b.at);
+  return picked.map((item) => item.meal);
+}
+
+function trimDatedList(
+  items: unknown,
+  cutoffMs: number,
+  readTime: (item: Record<string, unknown>) => number,
+): unknown {
+  if (!Array.isArray(items)) return items;
+  return items.filter((item) => {
+    if (!isRecord(item)) return false;
+    const at = readTime(item);
+    return Number.isFinite(at) && at >= cutoffMs;
+  });
+}
+
+function trimPersistedJson(raw: string, now: number): string {
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(raw);
+  } catch {
+    return raw;
+  }
+  if (!isRecord(parsed)) return raw;
+  const wrapped = isRecord(parsed.state);
+  const state = wrapped ? parsed.state : parsed;
+  if (!isRecord(state)) return raw;
+  const cutoff = historyCutoff(now);
+  const next: Record<string, unknown> = { ...state };
+  let changed = false;
+  if (Array.isArray(state.meals)) {
+    next.meals = sampleMealsForDebug(state.meals, now);
+    changed = true;
+  }
+  if (Array.isArray(state.entries)) {
+    const cutoffYmd = localYmd(cutoff.getTime());
+    next.entries = state.entries.filter((entry) => {
+      if (!isRecord(entry) || typeof entry.date !== 'string') return false;
+      return entry.date >= cutoffYmd;
+    });
+    changed = true;
+  }
+  if (Array.isArray(state.pendingDeletes)) {
+    next.pendingDeletes = trimDatedList(state.pendingDeletes, cutoff.getTime(), (item) =>
+      typeof item.clientUpdatedAt === 'string' ? Date.parse(item.clientUpdatedAt) : NaN,
+    );
+    changed = true;
+  }
+  if (!changed) return raw;
+  if (wrapped) {
+    return JSON.stringify({ ...parsed, state: next });
+  }
+  return JSON.stringify(next);
+}
+
+const DATED_STORE_KEYS = ['ai-food-diary', 'ai-food-weight'];
+
+function trimStoredRecords(
+  records: Record<string, string>,
+  now: number,
+): Record<string, string> {
+  const next = { ...records };
+  for (const key of Object.keys(next)) {
+    const bare = key.startsWith('CapacitorStorage.')
+      ? key.slice('CapacitorStorage.'.length)
+      : key;
+    if (!DATED_STORE_KEYS.includes(bare)) continue;
+    next[key] = trimPersistedJson(next[key], now);
+  }
+  return next;
+}
+
 function base64DecodedBytes(base64: string): number {
   const padding = base64.endsWith('==') ? 2 : base64.endsWith('=') ? 1 : 0;
   return Math.max(0, Math.floor((base64.length * 3) / 4) - padding);
@@ -337,9 +463,13 @@ async function readMealFiles(
       path: 'meal-images',
       directory: Directory.Data,
     });
+    const referenced = new Set(
+      diaryPhotoRefs(preferences, storage).map((ref) => ref.path),
+    );
     const paths = listed.files
       .filter((entry) => entry.type !== 'directory')
-      .map((entry) => `meal-images/${entry.name}`);
+      .map((entry) => `meal-images/${entry.name}`)
+      .filter((path) => referenced.has(path));
     const picked = pickMealPhotoSample(paths, diaryPhotoRefs(preferences, storage));
     const loaded: ClientDebugMealFile[] = [];
     for (const path of picked) {
@@ -539,7 +669,9 @@ export async function collectClientDebugSnapshot(): Promise<ClientDebugSnapshot>
     );
   }
 
-  const storage = readStorage(localStorage);
+  const now = Date.now();
+  preferences = trimStoredRecords(preferences, now);
+  const storage = trimStoredRecords(readStorage(localStorage), now);
   const meal = await readMealFiles(preferences, storage);
   if (meal.error) errors.push(`meal-images: ${meal.error}`);
 

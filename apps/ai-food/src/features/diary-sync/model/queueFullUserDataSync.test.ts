@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const syncDiaryMeals = vi.fn();
+const syncMealPhotos = vi.fn();
 const syncStreak = vi.fn();
 const syncWeightHistory = vi.fn();
 const syncFavorites = vi.fn();
@@ -8,6 +9,9 @@ const syncSettings = vi.fn();
 
 vi.mock('./syncDiaryMeals', () => ({
   syncDiaryMeals: (...args: unknown[]) => syncDiaryMeals(...args),
+}));
+vi.mock('./syncMealPhotos', () => ({
+  syncMealPhotos: (...args: unknown[]) => syncMealPhotos(...args),
 }));
 vi.mock('@/features/streak-sync', () => ({
   syncStreak: (...args: unknown[]) => syncStreak(...args),
@@ -27,6 +31,8 @@ import { queueFullUserDataSync } from './queueFullUserDataSync';
 describe('queueFullUserDataSync', () => {
   beforeEach(() => {
     syncDiaryMeals.mockReset();
+    syncMealPhotos.mockReset();
+    syncMealPhotos.mockResolvedValue(undefined);
     syncStreak.mockReset();
     syncWeightHistory.mockReset();
     syncFavorites.mockReset();
@@ -44,6 +50,7 @@ describe('queueFullUserDataSync', () => {
     queueFullUserDataSync('login');
     await vi.waitFor(() => {
       expect(syncDiaryMeals).toHaveBeenCalledWith({ mode: 'full' });
+      expect(syncMealPhotos).toHaveBeenCalled();
       expect(syncStreak).toHaveBeenCalled();
       expect(syncWeightHistory).toHaveBeenCalledWith({ mode: 'full' });
       expect(syncFavorites).toHaveBeenCalledWith({ mode: 'full' });

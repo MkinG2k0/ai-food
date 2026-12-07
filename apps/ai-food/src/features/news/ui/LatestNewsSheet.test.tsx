@@ -7,7 +7,16 @@ const mocks = vi.hoisted(() => ({
   hydrated: true,
   lastSeenDate: null as string | null,
   dismissLatest: vi.fn(),
+  devFastStartEnabled: false,
 }));
+
+vi.mock('@/shared/lib', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@/shared/lib')>();
+  return {
+    ...actual,
+    isDevFastStartEnabled: () => mocks.devFastStartEnabled,
+  };
+});
 
 vi.mock('../model/useNewsSeenHydrated', () => ({
   useNewsSeenHydrated: () => mocks.hydrated,
@@ -58,6 +67,7 @@ describe('LatestNewsSheet', () => {
     mocks.hydrated = true;
     mocks.lastSeenDate = null;
     mocks.dismissLatest.mockReset();
+    mocks.devFastStartEnabled = false;
   });
 
   it('marks release seen when «Понятно» is clicked', async () => {
@@ -109,5 +119,17 @@ describe('LatestNewsSheet', () => {
     );
 
     expect(screen.queryByTestId('news-sheet')).not.toBeInTheDocument();
+  });
+
+  it('does not render or dismiss when dev fast-start is enabled', () => {
+    mocks.devFastStartEnabled = true;
+    render(
+      <MemoryRouter>
+        <LatestNewsSheet suppressed />
+      </MemoryRouter>,
+    );
+
+    expect(screen.queryByTestId('news-sheet')).not.toBeInTheDocument();
+    expect(mocks.dismissLatest).not.toHaveBeenCalled();
   });
 });

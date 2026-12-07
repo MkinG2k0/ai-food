@@ -1,4 +1,3 @@
-import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import type { Meal } from '@ai-food/shared-types';
 import { cn } from '@/shared/lib';
@@ -29,9 +28,9 @@ function resolveErrorLabel(code: string | undefined): string {
 export function MealCard({ meal, entranceKey }: MealCardProps) {
   const navigate = useNavigate();
   const retry = useRetryAnalyzeMeal();
-  const photoCount = resolveMealImageUris(meal).length;
-  const imageSrc = useMealImage(meal.imageUri);
-  const [imageBroken, setImageBroken] = useState(false);
+  const imageUris = resolveMealImageUris(meal);
+  const photoCount = imageUris.length;
+  const imageSrc = useMealImage(imageUris[0]);
   const isAnalyzing = mealShowsAnalyzeLoader(meal);
   const isError = mealShowsAnalyzeRetry(meal);
   const time = new Date(meal.timestamp).toLocaleTimeString([], {
@@ -47,10 +46,6 @@ export function MealCard({ meal, entranceKey }: MealCardProps) {
         ? 'Оформить лицензию'
         : 'Войти'
       : 'Повторить';
-
-  useEffect(() => {
-    setImageBroken(false);
-  }, [meal.imageUri]);
 
   // Soft-stale Retry removed in analyze-flow harden; track terminal Retry UI only.
   useTrackAnalyzeFailureUi({
@@ -110,14 +105,12 @@ export function MealCard({ meal, entranceKey }: MealCardProps) {
           meal={meal}
           time={time}
           imageSrc={imageSrc}
-          imageBroken={imageBroken}
           photoCount={photoCount}
           isAnalyzing={isAnalyzing}
           isError={isError}
           entranceKey={entranceKey}
           errorLabel={errorLabel}
           quotaCtaLabel={quotaCtaLabel}
-          onImageError={() => setImageBroken(true)}
           onRetry={handleRetry}
         />
       </CardContent>

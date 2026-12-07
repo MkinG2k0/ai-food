@@ -2,11 +2,14 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import express from 'express';
 import request from 'supertest';
 import { errorHandler } from '../middleware/error.js';
+import { setPhotoStorageForTest } from '../lib/s3Photos.js';
 
 const mocks = vi.hoisted(() => ({
   findUnique: vi.fn(),
   findFirst: vi.fn(),
   findMany: vi.fn(),
+  mealFindMany: vi.fn(),
+  mealPhotoFindUnique: vi.fn(),
   create: vi.fn(),
   update: vi.fn(),
   verifyUserToken: vi.fn(),
@@ -580,5 +583,100 @@ describe('GET /user/friends/:userId/profile', () => {
     expect(res.status).toBe(200);
     expect(res.body.meals[0]).not.toHaveProperty('imageUri');
     expect(res.body.sharePhotosToFriends).toBe(true);
+  });
+});
+
+describe('GET /user/friends/:userId/photos/:photoId', () => {
+  const validPhotoId = '11111111-1111-4111-8111-111111111111';
+  const jpegBytes = Buffer.from([0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10]);
+  const getObject = vi.fn();
+
+  beforeEach(() => {
+    mocks.isDatabaseConfigured.mockReturnValue(true);
+    mocks.getPrisma.mockReturnValue({
+      user: { findUnique: mocks.findUnique },
+      meal: { findMany: mocks.mealFindMany },
+      mealPhoto: { findUnique: mocks.mealPhotoFindUnique },
+    });
+    mocks.verifyUserToken.mockResolvedValue({ sub: callerId, telegramId: '1' });
+    mocks.assertFriendship.mockResolvedValue(true);
+    mocks.findUnique.mockResolvedValue({
+      clientSettings: { sharePhotosToFriends: true },
+    });
+    mocks.mealPhotoFindUnique.mockResolvedValue({
+      id: validPhotoId,
+      userId: targetId,
+      objectKey: `users/${targetId}/meals/${validPhotoId}`,
+      mimeType: 'image/jpeg',
+      sizeBytes: jpegBytes.length,
+    });
+    mocks.mealFindMany.mockResolvedValue([
+      {
+        imageUri: `meal-images/${validPhotoId}.jpg`,
+        imageUris: [`meal-images/${validPhotoId}.jpg`],
+      },
+    ]);
+    getObject.mockResolvedValue({ body: jpegBytes, contentType: 'image/jpeg' });
+    setPhotoStorageForTest({
+      putObject: vi.fn(),
+      getObject,
+      deleteObjects: vi.fn(),
+    });
+  });
+
+  afterEach(() => {
+    setPhotoStorageForTest(null);
+    vi.clearAllMocks();
+  });
+
+  it('200 returns photo bytes with private no-store cache when allowed', async () => {
+    const res = await request(createApp())
+      .get(`/user/friends/${targetId}/photos/${validPhotoId}`)
+      .set('x-user-token', 'jwt');
+    expect(res.status).toBe(200);
+    expect(res.headers['content-type']).toMatch(/image\/jpeg/);
+    expect(res.headers['cache-control']).toBe('private, no-store');
+    expect(res.headers['x-content-type-options']).toBe('nosniff');
+    expect(Buffer.compare(res.body, jpegBytes)).toBe(0);
+  });
+
+  it('403 when not friends', async () => {
+    mocks.assertFriendship.mockResolvedValue(false);
+    const res = await request(createApp())
+      .get(`/user/friends/${targetId}/photos/${validPhotoId}`)
+      .set('x-user-token', 'jwt');
+    expect(res.status).toBe(403);
+    expect(res.body.code).toBe('FRIENDS_ONLY');
+  });
+
+  it('403 when friend disabled photo sharing (or default unset)', async () => {
+    mocks.findUnique.mockResolvedValue({ clientSettings: null });
+    const res = await request(createApp())
+      .get(`/user/friends/${targetId}/photos/${validPhotoId}`)
+      .set('x-user-token', 'jwt');
+    expect(res.status).toBe(403);
+    expect(res.body.code).toBe('PHOTOS_PRIVATE');
+  });
+
+  it('404 when photo is not attached to a recent ready meal', async () => {
+    mocks.mealFindMany.mockResolvedValue([]);
+    const res = await request(createApp())
+      .get(`/user/friends/${targetId}/photos/${validPhotoId}`)
+      .set('x-user-token', 'jwt');
+    expect(res.status).toBe(404);
+  });
+
+  it('404 when photo belongs to another user', async () => {
+    mocks.mealPhotoFindUnique.mockResolvedValue({
+      id: validPhotoId,
+      userId: 'other-user',
+      objectKey: `users/other-user/meals/${validPhotoId}`,
+      mimeType: 'image/jpeg',
+      sizeBytes: 6,
+    });
+    const res = await request(createApp())
+      .get(`/user/friends/${targetId}/photos/${validPhotoId}`)
+      .set('x-user-token', 'jwt');
+    expect(res.status).toBe(404);
   });
 });

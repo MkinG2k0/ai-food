@@ -10,17 +10,15 @@ export function MealPhotoSlider({ imageUris, onOpen }: MealPhotoSliderProps) {
   const { srcs, settled } = useMealImages(imageUris);
   const scrollerRef = useRef<HTMLDivElement>(null);
   const [index, setIndex] = useState(0);
-  const [failed, setFailed] = useState<Set<number>>(() => new Set());
   const count = imageUris.length;
   const urisKey = imageUris.join('\0');
 
   const visible = srcs
     .map((src, i) => ({ src, i }))
-    .filter(({ src, i }) => Boolean(src) && !failed.has(i));
+    .filter(({ src }) => Boolean(src));
 
   useEffect(() => {
     setIndex(0);
-    setFailed(new Set());
     scrollerRef.current?.scrollTo({ left: 0 });
   }, [urisKey]);
 
@@ -29,15 +27,6 @@ export function MealPhotoSlider({ imageUris, onOpen }: MealPhotoSliderProps) {
     if (!el || el.clientWidth === 0) return;
     const next = Math.round(el.scrollLeft / el.clientWidth);
     setIndex(Math.min(Math.max(next, 0), Math.max(visible.length - 1, 0)));
-  }
-
-  function markFailed(i: number) {
-    setFailed((prev) => {
-      if (prev.has(i)) return prev;
-      const next = new Set(prev);
-      next.add(i);
-      return next;
-    });
   }
 
   if (count === 0) return null;
@@ -64,7 +53,6 @@ export function MealPhotoSlider({ imageUris, onOpen }: MealPhotoSliderProps) {
           src={src!}
           alt=""
           className="w-full aspect-[4/3] object-cover"
-          onError={() => markFailed(i)}
         />
       </button>
     );
@@ -93,7 +81,6 @@ export function MealPhotoSlider({ imageUris, onOpen }: MealPhotoSliderProps) {
               alt=""
               className="w-full aspect-[4/3] object-cover"
               draggable={false}
-              onError={() => markFailed(i)}
             />
           </button>
         ))}

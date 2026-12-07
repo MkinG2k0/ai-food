@@ -212,6 +212,44 @@ function payloadToWriteData(payload: MealPayload, userId: string) {
   };
 }
 
+function isUniqueConstraintError(err: unknown): boolean {
+  return (
+    typeof err === 'object' &&
+    err !== null &&
+    'code' in err &&
+    (err as { code?: unknown }).code === 'P2002'
+  );
+}
+
+function buildMealUpdateData(data: ReturnType<typeof payloadToWriteData>) {
+  return {
+    timestamp: data.timestamp,
+    name: data.name,
+    foodType: data.foodType,
+    items: data.items as object,
+    totalCalories: data.totalCalories,
+    portions: data.portions,
+    totalGrams: data.totalGrams,
+    status: data.status,
+    healthiness: data.healthiness,
+    confidence: data.confidence,
+    analyzeErrorCode: data.analyzeErrorCode,
+    micronutrients: data.micronutrients as object | null,
+    aiModel: data.aiModel,
+    portionReference: data.portionReference,
+    addedSugar: data.addedSugar,
+    confidenceReason: data.confidenceReason,
+    healthinessReason: data.healthinessReason,
+    disclaimers: data.disclaimers as object | null,
+    customContent: data.customContent,
+    customContentEntries: data.customContentEntries as object | null,
+    imageUri: data.imageUri,
+    imageUris: data.imageUris as object | null,
+    clientUpdatedAt: data.clientUpdatedAt,
+    deletedAt: null as Date | null,
+  };
+}
+
 export async function applyMealSync(
   prisma: PrismaClient,
   userId: string,
@@ -227,32 +265,7 @@ export async function applyMealSync(
     if (stored) {
       await prisma.meal.update({
         where: { id: upsert.id },
-        data: {
-          timestamp: data.timestamp,
-          name: data.name,
-          foodType: data.foodType,
-          items: data.items as object,
-          totalCalories: data.totalCalories,
-          portions: data.portions,
-          totalGrams: data.totalGrams,
-          status: data.status,
-          healthiness: data.healthiness,
-          confidence: data.confidence,
-          analyzeErrorCode: data.analyzeErrorCode,
-          micronutrients: data.micronutrients as object | null,
-          aiModel: data.aiModel,
-          portionReference: data.portionReference,
-          addedSugar: data.addedSugar,
-          confidenceReason: data.confidenceReason,
-          healthinessReason: data.healthinessReason,
-          disclaimers: data.disclaimers as object | null,
-          customContent: data.customContent,
-          customContentEntries: data.customContentEntries as object | null,
-          imageUri: data.imageUri,
-          imageUris: data.imageUris as object | null,
-          clientUpdatedAt: data.clientUpdatedAt,
-          deletedAt: null,
-        },
+        data: buildMealUpdateData(data),
       });
     } else {
       // Only create if id is free or belongs to this user (id is global PK).
@@ -262,46 +275,33 @@ export async function applyMealSync(
         continue;
       }
       if (anyRow) {
+        if (!shouldApplyUpsert(anyRow, upsert.clientUpdatedAt)) continue;
         await prisma.meal.update({
           where: { id: upsert.id },
-          data: {
-            timestamp: data.timestamp,
-            name: data.name,
-            foodType: data.foodType,
-            items: data.items as object,
-            totalCalories: data.totalCalories,
-            portions: data.portions,
-            totalGrams: data.totalGrams,
-            status: data.status,
-            healthiness: data.healthiness,
-            confidence: data.confidence,
-            analyzeErrorCode: data.analyzeErrorCode,
-            micronutrients: data.micronutrients as object | null,
-            aiModel: data.aiModel,
-            portionReference: data.portionReference,
-            addedSugar: data.addedSugar,
-            confidenceReason: data.confidenceReason,
-            healthinessReason: data.healthinessReason,
-            disclaimers: data.disclaimers as object | null,
-            customContent: data.customContent,
-            customContentEntries: data.customContentEntries as object | null,
-            imageUri: data.imageUri,
-            imageUris: data.imageUris as object | null,
-            clientUpdatedAt: data.clientUpdatedAt,
-            deletedAt: null,
-          },
+          data: buildMealUpdateData(data),
         });
       } else {
-        await prisma.meal.create({
-          data: {
-            ...data,
-            items: data.items as object,
-            micronutrients: data.micronutrients as object | null,
-            disclaimers: data.disclaimers as object | null,
-            customContentEntries: data.customContentEntries as object | null,
-            imageUris: data.imageUris as object | null,
-          },
-        });
+        try {
+          await prisma.meal.create({
+            data: {
+              ...data,
+              items: data.items as object,
+              micronutrients: data.micronutrients as object | null,
+              disclaimers: data.disclaimers as object | null,
+              customContentEntries: data.customContentEntries as object | null,
+              imageUris: data.imageUris as object | null,
+            },
+          });
+        } catch (err) {
+          if (!isUniqueConstraintError(err)) throw err;
+          const raced = await prisma.meal.findUnique({ where: { id: upsert.id } });
+          if (!raced || raced.userId !== userId) continue;
+          if (!shouldApplyUpsert(raced, upsert.clientUpdatedAt)) continue;
+          await prisma.meal.update({
+            where: { id: upsert.id },
+            data: buildMealUpdateData(data),
+          });
+        }
       }
     }
   }
@@ -320,19 +320,38 @@ export async function applyMealSync(
       });
     } else {
       const anyRow = await prisma.meal.findUnique({ where: { id: del.id } });
-      if (anyRow) continue; // other user's id — ignore
-      // Tombstone-only create: minimal row so other devices learn the delete.
-      await prisma.meal.create({
-        data: {
-          id: del.id,
-          userId,
-          timestamp: clock,
-          items: [],
-          totalCalories: 0,
-          clientUpdatedAt: clock,
-          deletedAt: clock,
-        },
-      });
+      if (anyRow && anyRow.userId !== userId) continue; // other user's id — ignore
+      if (anyRow) {
+        if (!shouldApplyDelete(anyRow, del.clientUpdatedAt)) continue;
+        await prisma.meal.update({
+          where: { id: del.id },
+          data: { deletedAt: clock, clientUpdatedAt: clock },
+        });
+      } else {
+        // Tombstone-only create: minimal row so other devices learn the delete.
+        try {
+          await prisma.meal.create({
+            data: {
+              id: del.id,
+              userId,
+              timestamp: clock,
+              items: [],
+              totalCalories: 0,
+              clientUpdatedAt: clock,
+              deletedAt: clock,
+            },
+          });
+        } catch (err) {
+          if (!isUniqueConstraintError(err)) throw err;
+          const raced = await prisma.meal.findUnique({ where: { id: del.id } });
+          if (!raced || raced.userId !== userId) continue;
+          if (!shouldApplyDelete(raced, del.clientUpdatedAt)) continue;
+          await prisma.meal.update({
+            where: { id: del.id },
+            data: { deletedAt: clock, clientUpdatedAt: clock },
+          });
+        }
+      }
     }
   }
 

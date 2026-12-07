@@ -1,5 +1,5 @@
 import { describe, expect, it, vi, beforeEach, afterEach } from 'vitest';
-import { applySettingsSync } from './settingsSync.js';
+import { applySettingsSync, settingsPayloadSchema } from './settingsSync.js';
 
 const mocks = vi.hoisted(() => ({
   findUnique: vi.fn(),
@@ -88,5 +88,11 @@ describe('applySettingsSync LWW', () => {
       settings: stored,
       clientUpdatedAt: '2026-08-13T15:00:00.000Z',
     });
+  });
+
+  it('defaults sharePhotosToFriends to false when omitted', () => {
+    const { sharePhotosToFriends: _omit, ...withoutShare } = sampleSettings;
+    const parsed = settingsPayloadSchema.parse(withoutShare);
+    expect(parsed.sharePhotosToFriends).toBe(false);
   });
 });

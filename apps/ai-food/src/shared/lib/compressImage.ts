@@ -33,7 +33,7 @@ function toJpegFileName(name: string): string {
  */
 export async function compressImageForAi(
   file: File,
-  options?: { maxSide?: number; quality?: number },
+  options?: { maxSide?: number; quality?: number; forceReencode?: boolean },
 ): Promise<File> {
   if (!file.type.startsWith('image/')) {
     return file;
@@ -58,6 +58,7 @@ export async function compressImageForAi(
     const longest = Math.max(width, height);
 
     if (
+      !options?.forceReencode &&
       isJpegFile(file) &&
       longest <= maxSide &&
       file.size <= AI_SKIP_REENCODE_MAX_BYTES
@@ -106,8 +107,8 @@ export async function compressImageForAi(
       return file;
     }
 
-    // Keep original when already small enough and re-encode did not shrink
-    if (scale === 1 && blob.size >= file.size) {
+    // Keep original when already small enough and re-encode did not shrink (unless forceReencode strips EXIF)
+    if (!options?.forceReencode && scale === 1 && blob.size >= file.size) {
       appDebugLog('photo', 'compress', performance.now() - t0, {
         decodeMs: Math.round(decodeMs),
         encodeMs: Math.round(encodeMs),

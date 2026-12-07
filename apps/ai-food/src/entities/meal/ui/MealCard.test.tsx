@@ -157,7 +157,7 @@ describe('MealCard photo fallback', () => {
     expect(screen.getByRole('img', { name: 'Суп' })).toBeInTheDocument();
   });
 
-  it('keeps utensils placeholder while a photo path is still loading', () => {
+  it('does not treat a loading photo as missing', () => {
     useMealImage.mockReturnValue(null);
 
     const { container } = renderMealCard(
@@ -169,10 +169,10 @@ describe('MealCard photo fallback', () => {
 
     expect(screen.queryByRole('img', { name: 'Сэндвич' })).not.toBeInTheDocument();
     expect(container.querySelector('img')).toBeNull();
-    expect(container.querySelector('svg')).toBeTruthy();
+    expect(container.querySelector('svg')).toBeNull();
   });
 
-  it('falls back to food-type icon when photo fails to load', () => {
+  it('keeps the photo when the image errors', () => {
     useMealImage.mockReturnValue('capacitor://localhost/missing.jpg');
 
     const { container } = renderMealCard(
@@ -187,7 +187,10 @@ describe('MealCard photo fallback', () => {
 
     fireEvent.error(photo!);
 
-    expect(screen.getByRole('img', { name: 'Сэндвич' })).toBeInTheDocument();
-    expect(container.querySelector('img')).toBeNull();
+    expect(screen.queryByRole('img', { name: 'Сэндвич' })).not.toBeInTheDocument();
+    expect(container.querySelector('img')).toHaveAttribute(
+      'src',
+      'capacitor://localhost/missing.jpg',
+    );
   });
 });

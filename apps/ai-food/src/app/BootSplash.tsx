@@ -8,6 +8,7 @@ import { useProfileHydrated } from '@/features/onboarding';
 import { useThemeStore } from '@/features/settings';
 import { themeBackground, isDarkResolved } from '@/shared/lib/theme';
 import splashLogoUrl from '@/shared/assets/splash-logo.png';
+import { useDevFastStartStore } from './devFastStartState';
 
 const EXIT_MS = 320;
 const BRAND = '#09AF86';
@@ -19,7 +20,8 @@ interface BootSplashProps {
 export function BootSplash({ children }: BootSplashProps) {
   const authHydrated = useAuthHydrated();
   const profileHydrated = useProfileHydrated();
-  const storesReady = authHydrated && profileHydrated;
+  const devFastStartReady = useDevFastStartStore((s) => s.ready);
+  const storesReady = authHydrated && profileHydrated && devFastStartReady;
   const [showOverlay, setShowOverlay] = useState(true);
   const resolvedTheme = useThemeStore((s) => s.resolved);
 

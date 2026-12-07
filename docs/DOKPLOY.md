@@ -37,6 +37,11 @@
 | `TELEGRAM_*` / `TBANK_*` | по необходимости |
 | `ADMIN_TELEGRAM_CHAT_ID` | опц.: Telegram chat id(s) для уведов о новых «Обращениях» |
 | `PUBLIC_ADMIN_URL` | опц.: origin ai-web (ссылка в уведе) |
+| `S3_ENDPOINT` | endpoint MinIO/S3 (внутри Dokploy: `http://ai-food-minio:9000`) |
+| `S3_REGION` | `us-east-1` (по умолчанию) |
+| `S3_BUCKET` | имя приватного бакета (например `ai-food-photos`) |
+| `S3_ACCESS_KEY_ID` | access key сервисного пользователя S3 |
+| `S3_SECRET_ACCESS_KEY` | secret key сервисного пользователя S3 |
 
 При старте контейнер гоняет `prisma migrate deploy`, затем сервер.
 

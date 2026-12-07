@@ -21,6 +21,7 @@ import { userFavoritesRouter } from './routes/userFavorites.js';
 import { userSettingsRouter } from './routes/userSettings.js';
 import { userStreakRouter } from './routes/userStreak.js';
 import { userFriendsRouter } from './routes/userFriends.js';
+import { userPhotosRouter } from './routes/userPhotos.js';
 import { userSupportReportsRouter } from './routes/userSupportReports.js';
 
 export function createApp() {
@@ -57,6 +58,7 @@ export function createApp() {
   app.use('/user/settings', userSettingsRouter);
   app.use('/user/streak', userStreakRouter);
   app.use('/user/friends', userFriendsRouter);
+  app.use('/user/photos', userPhotosRouter);
   app.use('/user/support-reports', userSupportReportsRouter);
 
   const v1 = express.Router();

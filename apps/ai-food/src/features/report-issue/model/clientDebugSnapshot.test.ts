@@ -53,6 +53,7 @@ import {
   photoBodiesWithinBudget,
   pickMealPhotoSample,
   reviveJsonSafe,
+  sampleMealsForDebug,
   toDebugJson,
   toJsonSafe,
   unwrapClientDebugSnapshot,
@@ -86,6 +87,32 @@ describe('clientDebugSnapshot', () => {
     localStorage.setItem('CapacitorStorage.ai-food-diary', '{"meals":[]}');
     sessionStorage.setItem('draft', '1');
     preferenceStore.set('ai-food-auth', '{"user":{"username":"kama"}}');
+    preferenceStore.set(
+      'ai-food-weight',
+      JSON.stringify({
+        state: {
+          entries: [
+            { id: 'old', date: '2020-01-01', kg: 80 },
+            { id: 'new', date: new Date().toISOString().slice(0, 10), kg: 70 },
+          ],
+          goalKg: 65,
+        },
+      }),
+    );
+    preferenceStore.set(
+      'ai-food-diary',
+      JSON.stringify({
+        state: {
+          meals: [
+            {
+              id: '1',
+              timestamp: new Date().toISOString(),
+              imageUri: 'meal-images/a.jpg',
+            },
+          ],
+        },
+      }),
+    );
     mealFiles.set('meal-images/a.jpg', 'aGVsbG8=');
 
     const snapshot = await collectClientDebugSnapshot();
@@ -95,6 +122,11 @@ describe('clientDebugSnapshot', () => {
     expect(snapshot.localStorage['CapacitorStorage.ai-food-diary']).toContain('meals');
     expect(snapshot.sessionStorage.draft).toBe('1');
     expect(snapshot.preferences['ai-food-auth']).toContain('kama');
+    const weight = JSON.parse(snapshot.preferences['ai-food-weight']) as {
+      state: { entries: Array<{ id: string }>; goalKg: number };
+    };
+    expect(weight.state.entries.map((entry) => entry.id)).toEqual(['new']);
+    expect(weight.state.goalKg).toBe(65);
     expect(snapshot.mealFiles).toEqual([
       { path: 'meal-images/a.jpg', base64: 'aGVsbG8=' },
     ]);
@@ -103,27 +135,77 @@ describe('clientDebugSnapshot', () => {
     ]);
   });
 
-  it('keeps two photos from the old, middle and new meals', async () => {
+  it('keeps five meals per recent month and their photos', async () => {
+    const month = new Date();
+    month.setDate(15);
     const meals = Array.from({ length: 9 }, (_, index) => ({
       id: String(index),
-      timestamp: `2026-01-${String(index + 1).padStart(2, '0')}T12:00:00.000Z`,
+      timestamp: new Date(
+        month.getFullYear(),
+        month.getMonth(),
+        index + 1,
+        12,
+      ).toISOString(),
       imageUri: `meal-images/p${index}.jpg`,
     }));
     preferenceStore.set('ai-food-diary', JSON.stringify({ state: { meals } }));
     for (let index = 0; index < 9; index += 1) {
       mealFiles.set(`meal-images/p${index}.jpg`, 'YQ==');
     }
+    mealFiles.set('meal-images/old.jpg', 'YQ==');
 
     const snapshot = await collectClientDebugSnapshot();
+    const stored = JSON.parse(snapshot.preferences['ai-food-diary']) as {
+      state: { meals: Array<{ imageUri: string }> };
+    };
 
-    expect(snapshot.mealFileIndex).toHaveLength(9);
+    expect(stored.state.meals.map((meal) => meal.imageUri)).toEqual([
+      'meal-images/p0.jpg',
+      'meal-images/p2.jpg',
+      'meal-images/p4.jpg',
+      'meal-images/p6.jpg',
+      'meal-images/p8.jpg',
+    ]);
+    expect(snapshot.mealFileIndex.map((file) => file.path)).toEqual([
+      'meal-images/p0.jpg',
+      'meal-images/p2.jpg',
+      'meal-images/p4.jpg',
+      'meal-images/p6.jpg',
+      'meal-images/p8.jpg',
+    ]);
     expect(snapshot.mealFiles.map((file) => file.path)).toEqual([
       'meal-images/p0.jpg',
-      'meal-images/p3.jpg',
-      'meal-images/p6.jpg',
       'meal-images/p2.jpg',
-      'meal-images/p5.jpg',
+      'meal-images/p4.jpg',
+      'meal-images/p6.jpg',
       'meal-images/p8.jpg',
+    ]);
+  });
+
+  it('drops meals and weights older than three months', () => {
+    const now = Date.parse('2026-11-27T12:00:00.000Z');
+    const meals = [
+      { id: 'old', timestamp: '2026-07-01T12:00:00.000Z' },
+      { id: 'sep', timestamp: '2026-09-10T12:00:00.000Z' },
+      { id: 'oct', timestamp: '2026-10-10T12:00:00.000Z' },
+      { id: 'nov', timestamp: '2026-11-10T12:00:00.000Z' },
+    ];
+    expect(sampleMealsForDebug(meals, now).map((meal) => (meal as { id: string }).id)).toEqual([
+      'sep',
+      'oct',
+      'nov',
+    ]);
+
+    const many = Array.from({ length: 10 }, (_, index) => ({
+      id: `d${index}`,
+      timestamp: `2026-11-${String(index + 1).padStart(2, '0')}T12:00:00.000Z`,
+    }));
+    expect(sampleMealsForDebug(many, now).map((meal) => (meal as { id: string }).id)).toEqual([
+      'd0',
+      'd2',
+      'd5',
+      'd7',
+      'd9',
     ]);
   });
 

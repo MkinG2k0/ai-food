@@ -12,6 +12,7 @@ vi.mock('@/features/onboarding', () => ({
 }));
 
 import { ProfileGuard } from './ProfileGuard';
+import { useDevFastStartStore } from './devFastStartState';
 
 function renderGuard() {
   return render(
@@ -35,6 +36,18 @@ describe('ProfileGuard', () => {
   beforeEach(() => {
     isComplete.mockReset().mockReturnValue(false);
     mockHydrated.mockReset().mockReturnValue(false);
+    useDevFastStartStore.setState({ ready: true });
+  });
+
+  it('does not redirect to onboarding while dev fast-start is pending', () => {
+    mockHydrated.mockReturnValue(true);
+    isComplete.mockReturnValue(false);
+    useDevFastStartStore.setState({ ready: false });
+
+    renderGuard();
+
+    expect(screen.queryByText('onboarding')).not.toBeInTheDocument();
+    expect(screen.queryByText('protected')).not.toBeInTheDocument();
   });
 
   it('does not redirect to onboarding before profile store has hydrated', () => {

@@ -6,6 +6,7 @@ import { AppDebugBridge } from '@/features/debug';
 import { useThemeStore } from '@/features/settings';
 import { isDarkResolved, queryClient } from '@/shared/lib';
 import { DiarySyncOnAuthHydrate } from './DiarySyncOnAuthHydrate';
+import { DevFastStartBootstrap } from './DevFastStartBootstrap';
 import { ThemeSync } from './ThemeSync';
 
 function ThemedToaster() {
@@ -27,6 +28,7 @@ export function Providers({ children }: { children: ReactNode }) {
       <ThemeSync />
       <AnalyzeJobsResume />
       <AppDebugBridge />
+      <DevFastStartBootstrap />
       <DiarySyncOnAuthHydrate />
       {children}
       <ThemedToaster />

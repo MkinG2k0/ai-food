@@ -27,6 +27,7 @@ import {
   parseNutritionProfile,
   serializeNutritionProfile,
 } from '../lib/nutritionProfile.js';
+import { getPhotoStorage, isS3Configured } from '../lib/s3Photos.js';
 
 const StartBodySchema = z.object({
   deviceId: z.string().min(1).optional(),
@@ -251,6 +252,11 @@ authRouter.delete(
     }
 
     const userId = user.id;
+    const photos = await prisma.mealPhoto.findMany({
+      where: { userId },
+      select: { objectKey: true },
+    });
+
     await prisma.$transaction(async (tx) => {
       // Payment / Device / UsageEvent lack onDelete: Cascade
       await tx.payment.deleteMany({ where: { userId } });
@@ -264,6 +270,15 @@ authRouter.delete(
       });
       await tx.user.delete({ where: { id: userId } });
     });
+
+    if (photos.length > 0 && isS3Configured()) {
+      await getPhotoStorage()
+        .deleteObjects(photos.map((p) => p.objectKey))
+        .catch((err: unknown) => {
+          const message = err instanceof Error ? err.message : String(err);
+          console.error('[auth] S3 cleanup failed:', message);
+        });
+    }
 
     res.status(204).send();
   }),

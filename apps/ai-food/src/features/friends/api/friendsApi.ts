@@ -55,6 +55,7 @@ export type FriendProfileMeal = {
   protein: number;
   fat: number;
   carbs: number;
+  photoIds?: string[];
 };
 
 export type FriendProfile = {

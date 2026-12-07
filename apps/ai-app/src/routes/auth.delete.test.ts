@@ -3,8 +3,11 @@ import express from 'express';
 import request from 'supertest';
 import { errorHandler } from '../middleware/error.js';
 
+import { setPhotoStorageForTest } from '../lib/s3Photos.js';
+
 const mocks = vi.hoisted(() => ({
   findUnique: vi.fn(),
+  findManyMealPhotos: vi.fn(),
   deleteUser: vi.fn(),
   deleteManyPayments: vi.fn(),
   updateManyUsage: vi.fn(),
@@ -77,6 +80,7 @@ describe('DELETE /auth/me', () => {
     );
     mocks.getPrisma.mockReturnValue({
       user: { findUnique: mocks.findUnique },
+      mealPhoto: { findMany: mocks.findManyMealPhotos },
       $transaction: mocks.transaction,
     });
     mocks.verifyUserToken.mockResolvedValue({
@@ -84,6 +88,7 @@ describe('DELETE /auth/me', () => {
       telegramId: baseUser.telegramId,
     });
     mocks.findUnique.mockResolvedValue(baseUser);
+    mocks.findManyMealPhotos.mockResolvedValue([]);
     mocks.deleteManyPayments.mockResolvedValue({ count: 0 });
     mocks.updateManyUsage.mockResolvedValue({ count: 0 });
     mocks.updateManyDevices.mockResolvedValue({ count: 0 });
@@ -91,6 +96,7 @@ describe('DELETE /auth/me', () => {
   });
 
   afterEach(() => {
+    setPhotoStorageForTest(null);
     vi.clearAllMocks();
   });
 
@@ -130,5 +136,28 @@ describe('DELETE /auth/me', () => {
     expect(mocks.deleteUser).toHaveBeenCalledWith({
       where: { id: baseUser.id },
     });
+  });
+
+  it('deletes user S3 photos when present', async () => {
+    const deleteObjects = vi.fn().mockResolvedValue(undefined);
+    setPhotoStorageForTest({
+      putObject: vi.fn(),
+      getObject: vi.fn(),
+      deleteObjects,
+    });
+    mocks.findManyMealPhotos.mockResolvedValue([
+      { objectKey: `users/${baseUser.id}/meals/p1` },
+      { objectKey: `users/${baseUser.id}/meals/p2` },
+    ]);
+
+    const res = await request(createApp())
+      .delete('/auth/me')
+      .set('X-User-Token', 'jwt');
+
+    expect(res.status).toBe(204);
+    expect(deleteObjects).toHaveBeenCalledWith([
+      `users/${baseUser.id}/meals/p1`,
+      `users/${baseUser.id}/meals/p2`,
+    ]);
   });
 });

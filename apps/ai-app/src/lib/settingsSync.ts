@@ -17,7 +17,7 @@ export const settingsPayloadSchema = z.object({
     fat: z.boolean(),
     carbs: z.boolean(),
   }),
-  sharePhotosToFriends: z.boolean().default(true),
+  sharePhotosToFriends: z.boolean().default(false),
 });
 
 export const settingsSyncBodySchema = z.object({

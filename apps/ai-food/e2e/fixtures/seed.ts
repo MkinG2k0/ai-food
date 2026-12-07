@@ -35,7 +35,7 @@ const DEFAULT_E2E_SETTINGS = {
   featureVitamins: true,
   featureHealthiness: true,
   featureComposition: true,
-  sharePhotosToFriends: true,
+  sharePhotosToFriends: false,
   calendarRings: { kcal: true, protein: true, fat: false, carbs: true },
   statsMicronutrientIds: ['vitamin_c', 'iron', 'calcium', 'magnesium'],
   clientUpdatedAt: '2026-08-22T00:00:00.000Z',

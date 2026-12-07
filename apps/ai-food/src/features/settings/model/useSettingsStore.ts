@@ -282,7 +282,7 @@ export const useSettingsStore = create<SettingsState>()(
       featureComposition: true,
       setFeatureComposition: (value) =>
         set({ featureComposition: value, clientUpdatedAt: bumpClock() }),
-      sharePhotosToFriends: true,
+      sharePhotosToFriends: false,
       setSharePhotosToFriends: (value) =>
         set({ sharePhotosToFriends: value, clientUpdatedAt: bumpClock() }),
       calendarRings: { ...DEFAULT_CALENDAR_RINGS },
@@ -339,7 +339,7 @@ export const useSettingsStore = create<SettingsState>()(
     }),
     {
       name: 'ai-food-settings',
-      version: 7,
+      version: 8,
       storage: createJSONStorage(() => capacitorStorage),
       migrate: (persisted, version) => {
         if (!isCalendarRingsRecord(persisted)) {
@@ -358,10 +358,7 @@ export const useSettingsStore = create<SettingsState>()(
           next.clientUpdatedAt = SETTINGS_EPOCH_ISO;
         }
         if (version < 4) {
-          next.sharePhotosToFriends =
-            typeof next.sharePhotosToFriends === 'boolean'
-              ? next.sharePhotosToFriends
-              : true;
+          next.sharePhotosToFriends = false;
         }
         if (version < 5) {
           next.statsMicronutrientIds = normalizeStatsMicronutrientIds(
@@ -379,6 +376,9 @@ export const useSettingsStore = create<SettingsState>()(
         }
         if (version < 7) {
           next.debugMode = typeof next.debugMode === 'boolean' ? next.debugMode : false;
+        }
+        if (version < 8) {
+          next.sharePhotosToFriends = false;
         }
         return next as unknown as SettingsState;
       },

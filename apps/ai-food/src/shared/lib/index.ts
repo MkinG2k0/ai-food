@@ -14,7 +14,21 @@ export {
   timestampForSelectedDate,
 } from './dateUtils';
 export type { MonthGridDay } from './dateUtils';
-export { saveMealImage, saveMealImageFromUrl, getMealImageSrc, loadMealImageAsFile } from './mealImage';
+export {
+  saveMealImage,
+  saveMealImageFromUrl,
+  getMealImageSrc,
+  fetchRemoteMealImageSrc,
+  loadMealImageAsFile,
+  clearMealImageMemoryCache,
+} from './mealImage';
+export {
+  extractMealPhotoId,
+  uploadMealPhotoApi,
+  fetchMealPhotoBlobApi,
+  fetchMissingMealPhotoIdsApi,
+  fetchFriendMealPhotoBlobApi,
+} from './mealPhotoApi';
 export {
   appDebugLog,
   bindAppDebugEnabled,
@@ -93,3 +107,7 @@ export {
   type DayKbjuMacros,
   type DayKbjuResult,
 } from './computeDayKbju';
+export {
+  isDevFastStartEnabled,
+  type DevFastStartEnv,
+} from './devFastStart';

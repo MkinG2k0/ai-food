@@ -160,3 +160,158 @@ describe('applyMealSync ownership', () => {
     expect(mocks.update).not.toHaveBeenCalled();
   });
 });
+
+describe('applyMealSync concurrent P2002 race', () => {
+  const mocks = {
+    findFirst: vi.fn(),
+    findUnique: vi.fn(),
+    findMany: vi.fn(),
+    create: vi.fn(),
+    update: vi.fn(),
+  };
+
+  function prismaStub() {
+    return {
+      meal: {
+        findFirst: mocks.findFirst,
+        findUnique: mocks.findUnique,
+        findMany: mocks.findMany,
+        create: mocks.create,
+        update: mocks.update,
+      },
+    } as never;
+  }
+
+  const upsert = {
+    id: 'race-id',
+    timestamp: '2026-08-13T10:00:00.000Z',
+    items: [],
+    totalCalories: 200,
+    clientUpdatedAt: '2026-08-13T12:00:00.000Z',
+  };
+
+  const p2002 = Object.assign(new Error('Unique constraint failed'), {
+    code: 'P2002',
+  });
+
+  beforeEach(() => {
+    mocks.findFirst.mockResolvedValue(null);
+    mocks.findMany.mockResolvedValue([]);
+    mocks.update.mockResolvedValue({});
+  });
+
+  afterEach(() => vi.clearAllMocks());
+
+  it('falls back to update when upsert create hits P2002 for same user with older row', async () => {
+    mocks.findUnique
+      .mockResolvedValueOnce(null)
+      .mockResolvedValueOnce({
+        id: 'race-id',
+        userId: 'user-1',
+        clientUpdatedAt: new Date('2026-08-13T11:00:00.000Z'),
+        deletedAt: null,
+      });
+    mocks.create.mockRejectedValueOnce(p2002);
+
+    await expect(
+      applyMealSync(prismaStub(), 'user-1', { upserts: [upsert], deletes: [] }),
+    ).resolves.toEqual({ meals: [], tombstones: [] });
+
+    expect(mocks.update).toHaveBeenCalledWith(
+      expect.objectContaining({ where: { id: 'race-id' } }),
+    );
+  });
+
+  it('skips update on P2002 when raced row for same user is newer (LWW)', async () => {
+    mocks.findUnique
+      .mockResolvedValueOnce(null)
+      .mockResolvedValueOnce({
+        id: 'race-id',
+        userId: 'user-1',
+        clientUpdatedAt: new Date('2026-08-13T13:00:00.000Z'),
+        deletedAt: null,
+      });
+    mocks.create.mockRejectedValueOnce(p2002);
+
+    await expect(
+      applyMealSync(prismaStub(), 'user-1', { upserts: [upsert], deletes: [] }),
+    ).resolves.toEqual({ meals: [], tombstones: [] });
+
+    expect(mocks.update).not.toHaveBeenCalled();
+  });
+
+  it('skips update on P2002 when raced row belongs to another user', async () => {
+    mocks.findUnique
+      .mockResolvedValueOnce(null)
+      .mockResolvedValueOnce({
+        id: 'race-id',
+        userId: 'other-user',
+        clientUpdatedAt: new Date('2026-08-13T10:00:00.000Z'),
+        deletedAt: null,
+      });
+    mocks.create.mockRejectedValueOnce(p2002);
+
+    await expect(
+      applyMealSync(prismaStub(), 'user-1', { upserts: [upsert], deletes: [] }),
+    ).resolves.toEqual({ meals: [], tombstones: [] });
+
+    expect(mocks.update).not.toHaveBeenCalled();
+  });
+
+  it('rethrows non-P2002 errors during upsert create', async () => {
+    mocks.findUnique.mockResolvedValueOnce(null);
+    mocks.create.mockRejectedValueOnce(new Error('db down'));
+
+    await expect(
+      applyMealSync(prismaStub(), 'user-1', { upserts: [upsert], deletes: [] }),
+    ).rejects.toThrow('db down');
+  });
+
+  it('handles P2002 on delete tombstone create for same user and skips for other user', async () => {
+    mocks.findUnique
+      .mockResolvedValueOnce(null)
+      .mockResolvedValueOnce({
+        id: 'race-id',
+        userId: 'user-1',
+        clientUpdatedAt: new Date('2026-08-13T11:00:00.000Z'),
+        deletedAt: null,
+      });
+    mocks.create.mockRejectedValueOnce(p2002);
+
+    await expect(
+      applyMealSync(prismaStub(), 'user-1', {
+        upserts: [],
+        deletes: [{ id: 'race-id', clientUpdatedAt: '2026-08-13T12:00:00.000Z' }],
+      }),
+    ).resolves.toEqual({ meals: [], tombstones: [] });
+
+    expect(mocks.update).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: { id: 'race-id' },
+        data: expect.objectContaining({ deletedAt: expect.any(Date) }),
+      }),
+    );
+
+    vi.clearAllMocks();
+    mocks.findFirst.mockResolvedValue(null);
+    mocks.findMany.mockResolvedValue([]);
+    mocks.findUnique
+      .mockResolvedValueOnce(null)
+      .mockResolvedValueOnce({
+        id: 'race-id',
+        userId: 'other-user',
+        clientUpdatedAt: new Date('2026-08-13T11:00:00.000Z'),
+        deletedAt: null,
+      });
+    mocks.create.mockRejectedValueOnce(p2002);
+
+    await expect(
+      applyMealSync(prismaStub(), 'user-1', {
+        upserts: [],
+        deletes: [{ id: 'race-id', clientUpdatedAt: '2026-08-13T12:00:00.000Z' }],
+      }),
+    ).resolves.toEqual({ meals: [], tombstones: [] });
+
+    expect(mocks.update).not.toHaveBeenCalled();
+  });
+});

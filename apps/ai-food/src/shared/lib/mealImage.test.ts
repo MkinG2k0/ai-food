@@ -1,10 +1,11 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 
 const writeFile = vi.fn();
 const readFile = vi.fn();
 const getUri = vi.fn();
 const stat = vi.fn();
 let isNativePlatform = false;
+let mockUserToken: string | null = null;
 
 vi.mock('@capacitor/filesystem', () => ({
   Filesystem: {
@@ -24,15 +25,29 @@ vi.mock('@capacitor/core', () => ({
   registerPlugin: vi.fn(() => ({})),
 }));
 
-import { saveMealImage, getMealImageSrc, loadMealImageAsFile } from './mealImage';
+import {
+  clearMealImageMemoryCache,
+  saveMealImage,
+  getMealImageSrc,
+  loadMealImageAsFile,
+} from './mealImage';
+import { registerMealPhotoAuthTokenGetter } from './mealPhotoApi';
 
 describe('mealImage', () => {
   beforeEach(() => {
     isNativePlatform = false;
+    mockUserToken = null;
+    registerMealPhotoAuthTokenGetter(() => mockUserToken);
+    clearMealImageMemoryCache();
     writeFile.mockReset();
     readFile.mockReset();
     getUri.mockReset();
     stat.mockReset();
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    vi.unstubAllEnvs();
   });
 
   it('loadMealImageAsFile returns a JPEG File from base64 storage data', async () => {
@@ -108,5 +123,75 @@ describe('mealImage', () => {
 
     expect(src).toBe('capacitor://file:///var/mobile/meal-images/gone.jpg');
     expect(stat).not.toHaveBeenCalled();
+  });
+
+  it('uploads saved photo to S3 gateway when authenticated', async () => {
+    mockUserToken = 'jwt-token';
+    vi.stubEnv('VITE_AI_GATEWAY_URL', 'https://gw.example');
+    const fetchMock = vi.fn().mockResolvedValue(new Response('{}', { status: 201 }));
+    vi.stubGlobal('fetch', fetchMock);
+    writeFile.mockResolvedValue({ uri: 'file:///meal-images/abc.jpg' });
+
+    const file = new File(['img'], 'food.jpg', { type: 'image/jpeg' });
+    const path = await saveMealImage(file);
+    const id = path.replace(/^meal-images\//, '').replace(/\.jpg$/, '');
+
+    await vi.waitFor(() => {
+      expect(fetchMock).toHaveBeenCalledWith(
+        `https://gw.example/user/photos/${id}`,
+        expect.objectContaining({
+          method: 'PUT',
+          headers: expect.objectContaining({ 'X-User-Token': 'jwt-token' }),
+        }),
+      );
+    });
+  });
+
+  it('falls back to remote S3 photo on web when local file is missing', async () => {
+    mockUserToken = 'jwt-token';
+    vi.stubEnv('VITE_AI_GATEWAY_URL', 'https://gw.example');
+    const uuid = '11111111-1111-4111-8111-111111111111';
+    readFile.mockRejectedValue(new Error('File does not exist.'));
+    writeFile.mockResolvedValue({ uri: `file:///meal-images/${uuid}.jpg` });
+    const fetchMock = vi.fn().mockResolvedValue(
+      new Response('jpeg-bytes', {
+        status: 200,
+        headers: { 'Content-Type': 'image/jpeg' },
+      }),
+    );
+    vi.stubGlobal('fetch', fetchMock);
+
+    const src = await getMealImageSrc(`meal-images/${uuid}.jpg`);
+
+    expect(fetchMock).toHaveBeenCalledWith(
+      `https://gw.example/user/photos/${uuid}`,
+      expect.objectContaining({
+        method: 'GET',
+        headers: expect.objectContaining({ 'X-User-Token': 'jwt-token' }),
+      }),
+    );
+    expect(src).toMatch(/^blob:/);
+  });
+
+  it('loadMealImageAsFile falls back to remote S3 photo when local file is missing', async () => {
+    mockUserToken = 'jwt-token';
+    vi.stubEnv('VITE_AI_GATEWAY_URL', 'https://gw.example');
+    const uuid = '22222222-2222-4222-8222-222222222222';
+    readFile.mockRejectedValue(new Error('File does not exist.'));
+    writeFile.mockResolvedValue({ uri: `file:///meal-images/${uuid}.jpg` });
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockResolvedValue(
+        new Response('jpeg-bytes', {
+          status: 200,
+          headers: { 'Content-Type': 'image/jpeg' },
+        }),
+      ),
+    );
+
+    const file = await loadMealImageAsFile(`meal-images/${uuid}.jpg`);
+
+    expect(file).toBeInstanceOf(File);
+    expect(file!.size).toBe(10);
   });
 });

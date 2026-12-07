@@ -40,7 +40,11 @@ export function FriendProfilePage() {
           <FriendWeightChart weights={profile.weights} goalKg={profile.goalKg} />
           <section className="space-y-3">
             <h2 className="text-sm font-medium">Приёмы за 7 дней</h2>
-            <FriendProfileMeals meals={profile.meals} targets={profile.targets} />
+            <FriendProfileMeals
+              meals={profile.meals}
+              targets={profile.targets}
+              friendUserId={profile.userId}
+            />
           </section>
         </>
       ) : (

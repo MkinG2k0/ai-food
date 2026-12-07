@@ -110,6 +110,7 @@ describe('useSettingsStore', () => {
     expect(useSettingsStore.getState().featureVitamins).toBe(true);
     expect(useSettingsStore.getState().featureHealthiness).toBe(true);
     expect(useSettingsStore.getState().featureComposition).toBe(true);
+    expect(useSettingsStore.getState().sharePhotosToFriends).toBe(false);
   });
 
   it('setFeatureVitamins / Healthiness / Composition update state', async () => {

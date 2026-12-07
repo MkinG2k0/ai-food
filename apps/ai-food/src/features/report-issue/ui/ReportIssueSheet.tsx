@@ -255,9 +255,8 @@ export function ReportIssueSheet({ open, onClose }: ReportIssueSheetProps) {
           <span className="space-y-0.5">
             <span className="block text-sm font-medium">Поделиться данными</span>
             <span className="block text-sm text-muted-foreground">
-              Приложим дневник, настройки и аккаунт, включая Telegram. Из фото —
-              по паре из старых, средних и новых приёмов, плюс список всех
-              файлов без содержимого.
+              За последние 3 месяца: по 5 приёмов из каждого месяца, настройки и
+              аккаунт, включая Telegram. Из фото — по паре из разных периодов.
             </span>
           </span>
         </label>

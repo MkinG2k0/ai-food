@@ -1,6 +1,7 @@
 import { create } from 'zustand';
 import { createJSONStorage, persist } from 'zustand/middleware';
 import { capacitorStorage, queryClient } from '@/shared/lib';
+import { registerMealPhotoAuthTokenGetter } from '@/shared/lib/mealPhotoApi';
 import { clearUsageCache, usageQueryKey } from '../api/fetchUsage';
 import type { TelegramSession } from './telegramSession';
 
@@ -59,3 +60,5 @@ export const useAuthStore = create<AuthState>()(
     },
   ),
 );
+
+registerMealPhotoAuthTokenGetter(() => useAuthStore.getState().userToken);

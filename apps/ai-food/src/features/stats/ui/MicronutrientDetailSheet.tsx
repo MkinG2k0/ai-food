@@ -92,13 +92,8 @@ function RecentMealRow({
   onOpen: () => void;
 }) {
   const imageSrc = useMealImage(meal.imageUri);
-  const [imageBroken, setImageBroken] = useState(false);
-  const showPhoto = Boolean(imageSrc) && !imageBroken;
+  const showPhoto = Boolean(imageSrc);
   const title = mealDisplayName(meal);
-
-  useEffect(() => {
-    setImageBroken(false);
-  }, [meal.imageUri]);
 
   return (
     <li>
@@ -113,9 +108,8 @@ function RecentMealRow({
               src={imageSrc!}
               alt=""
               className="size-full object-cover"
-              onError={() => setImageBroken(true)}
             />
-          ) : (
+          ) : meal.imageUri ? null : (
             <Utensils className="size-4 text-muted-foreground" aria-hidden />
           )}
         </div>

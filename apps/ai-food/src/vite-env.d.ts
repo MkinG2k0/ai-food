@@ -9,6 +9,7 @@ interface ImportMetaEnv {
   readonly VITE_AUTH_MOCK?: string;
   readonly VITE_APP_URL?: string;
   readonly VITE_APP_VERSION: string;
+  readonly VITE_DEV_FAST_START?: string;
 }
 
 interface ImportMeta {

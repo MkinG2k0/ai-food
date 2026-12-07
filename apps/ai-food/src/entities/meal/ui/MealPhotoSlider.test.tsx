@@ -46,7 +46,7 @@ describe('MealPhotoSlider', () => {
     );
   });
 
-  it('hides the block when the only photo fails to display', () => {
+  it('keeps the photo when it fails to display', () => {
     useMealImages.mockReturnValue({
       srcs: ['blob:broken'],
       settled: true,
@@ -55,6 +55,6 @@ describe('MealPhotoSlider', () => {
       <MealPhotoSlider imageUris={['meal-images/a.jpg']} />,
     );
     fireEvent.error(container.querySelector('img')!);
-    expect(container.firstChild).toBeNull();
+    expect(container.querySelector('img')).toHaveAttribute('src', 'blob:broken');
   });
 });

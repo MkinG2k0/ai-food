@@ -1,5 +1,6 @@
 import { useCallback, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
+import { isDevFastStartEnabled } from '@/shared/lib';
 import { BottomSheet, Button } from '@/shared/ui';
 import {
   getLatestNewsRelease,
@@ -16,8 +17,10 @@ export function LatestNewsSheet({ suppressed = false }: { suppressed?: boolean }
   const lastSeenDate = useNewsSeenStore((s) => s.lastSeenDate);
   const dismissLatest = useNewsSeenStore((s) => s.dismissLatest);
   const latest = getLatestNewsRelease();
+  const devFastStart = isDevFastStartEnabled();
 
   const open =
+    !devFastStart &&
     hydrated &&
     !suppressed &&
     shouldShowLatestNews(lastSeenDate, latest?.date);
@@ -27,15 +30,15 @@ export function LatestNewsSheet({ suppressed = false }: { suppressed?: boolean }
   }, [dismissLatest, latest]);
 
   useEffect(() => {
-    if (!latest) return;
+    if (devFastStart || !latest) return;
     if (
       shouldDismissLatestNewsOnSuppress(suppressed, lastSeenDate, latest.date)
     ) {
       dismissLatest(latest.date);
     }
-  }, [suppressed, lastSeenDate, latest, dismissLatest]);
+  }, [devFastStart, suppressed, lastSeenDate, latest, dismissLatest]);
 
-  if (!latest) return null;
+  if (devFastStart || !latest) return null;
 
   return (
     <BottomSheet

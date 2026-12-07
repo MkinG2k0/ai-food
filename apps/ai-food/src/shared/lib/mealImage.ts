@@ -1,32 +1,133 @@
 import { Filesystem, Directory } from '@capacitor/filesystem';
 import { Capacitor } from '@capacitor/core';
 import { appDebugLog } from './appDebugLog';
+import { compressImageForAi } from './compressImage';
+import {
+  extractMealPhotoId,
+  fetchMealPhotoBlobApi,
+  getMealPhotoAuthToken,
+  uploadMealPhotoApi,
+} from './mealPhotoApi';
 
 const MEAL_IMAGES_DIR = 'meal-images';
+const MAX_MEMORY_BLOBS = 60;
+const PHOTO_CACHE_MAX_SIDE = 1024;
+const PHOTO_CACHE_QUALITY = 0.78;
 
-function fileToBase64(file: File): Promise<string> {
+const memoryBlobCache = new Map<string, Blob>();
+const inFlightRemoteFetches = new Map<string, Promise<Blob | null>>();
+
+function rememberBlob(path: string, blob: Blob): void {
+  if (memoryBlobCache.has(path)) {
+    memoryBlobCache.delete(path);
+  }
+  memoryBlobCache.set(path, blob);
+  while (memoryBlobCache.size > MAX_MEMORY_BLOBS) {
+    const oldest = memoryBlobCache.keys().next().value;
+    if (oldest === undefined) break;
+    memoryBlobCache.delete(oldest);
+  }
+}
+
+export function clearMealImageMemoryCache(): void {
+  memoryBlobCache.clear();
+  inFlightRemoteFetches.clear();
+}
+
+export function blobToBase64(blob: Blob): Promise<string> {
   return new Promise((resolve, reject) => {
     const reader = new FileReader();
     reader.onload = () => resolve((reader.result as string).split(',')[1]);
     reader.onerror = reject;
-    reader.readAsDataURL(file);
+    reader.readAsDataURL(blob);
   });
+}
+
+function base64ToUint8Array(base64: string): Uint8Array {
+  const binary = atob(base64);
+  const bytes = new Uint8Array(binary.length);
+  for (let i = 0; i < binary.length; i++) {
+    bytes[i] = binary.charCodeAt(i);
+  }
+  return bytes;
+}
+
+async function fetchRemotePhotoBlobDeduped(path: string): Promise<Blob | null> {
+  const photoId = extractMealPhotoId(path);
+  if (!photoId || !getMealPhotoAuthToken()) return null;
+
+  const existing = inFlightRemoteFetches.get(path);
+  if (existing) return existing;
+
+  const task = fetchMealPhotoBlobApi(photoId)
+    .then((blob) => {
+      if (blob) {
+        rememberBlob(path, blob);
+        void blobToBase64(blob)
+          .then((data) =>
+            Filesystem.writeFile({
+              path,
+              data,
+              directory: Directory.Data,
+              recursive: true,
+            }),
+          )
+          .catch(() => undefined);
+      }
+      return blob;
+    })
+    .finally(() => {
+      inFlightRemoteFetches.delete(path);
+    });
+
+  inFlightRemoteFetches.set(path, task);
+  return task;
 }
 
 export async function saveMealImage(file: File): Promise<string> {
   const t0 = performance.now();
-  const data = await fileToBase64(file);
-  const base64Ms = performance.now() - t0;
-  const path = `${MEAL_IMAGES_DIR}/${crypto.randomUUID()}.jpg`;
-  const tWrite = performance.now();
-  await Filesystem.writeFile({ path, data, directory: Directory.Data, recursive: true });
-  const writeMs = performance.now() - tWrite;
-  appDebugLog('photo', 'saveMealImage', performance.now() - t0, {
-    base64Ms: Math.round(base64Ms),
-    writeFileMs: Math.round(writeMs),
-    bytes: file.size,
+  const prepared = await compressImageForAi(file, {
+    maxSide: PHOTO_CACHE_MAX_SIDE,
+    quality: PHOTO_CACHE_QUALITY,
+    forceReencode: true,
   });
-  return path;
+  const data = await blobToBase64(prepared);
+  const base64Ms = performance.now() - t0;
+  const photoId = crypto.randomUUID();
+  const path = `${MEAL_IMAGES_DIR}/${photoId}.jpg`;
+
+  rememberBlob(path, prepared);
+
+  const tWrite = performance.now();
+  try {
+    await Filesystem.writeFile({
+      path,
+      data,
+      directory: Directory.Data,
+      recursive: true,
+    });
+    const writeMs = performance.now() - tWrite;
+    appDebugLog('photo', 'saveMealImage', performance.now() - t0, {
+      base64Ms: Math.round(base64Ms),
+      writeFileMs: Math.round(writeMs),
+      bytes: prepared.size,
+    });
+    if (getMealPhotoAuthToken()) {
+      void uploadMealPhotoApi(photoId, prepared);
+    }
+    return path;
+  } catch (err) {
+    if (getMealPhotoAuthToken()) {
+      const uploaded = await uploadMealPhotoApi(photoId, prepared);
+      if (uploaded === 'ok') {
+        appDebugLog('photo', 'saveMealImage remote-only', performance.now() - t0, {
+          bytes: prepared.size,
+        });
+        return path;
+      }
+    }
+    throw err;
+  }
 }
 
 /** Download a remote image (e.g. Open Food Facts) into local meal-images storage. */
@@ -44,27 +145,42 @@ export async function saveMealImageFromUrl(url: string): Promise<string | null> 
   }
 }
 
+export async function fetchRemoteMealImageSrc(
+  path: string,
+): Promise<string | null> {
+  const cached = memoryBlobCache.get(path);
+  if (cached) return URL.createObjectURL(cached);
+  const remoteBlob = await fetchRemotePhotoBlobDeduped(path);
+  return remoteBlob ? URL.createObjectURL(remoteBlob) : null;
+}
+
 export async function getMealImageSrc(path: string): Promise<string> {
+  const cached = memoryBlobCache.get(path);
+  if (cached) {
+    return URL.createObjectURL(cached);
+  }
+
   if (Capacitor.isNativePlatform()) {
     // Prefer getUri over stat — Cap 8 stat/metadata can false-negative and hide real photos.
     // Missing blobs: MealCard/FavoritesList fall back via <img onError>.
     const { uri } = await Filesystem.getUri({ path, directory: Directory.Data });
     return Capacitor.convertFileSrc(uri);
   }
-  const { data } = await Filesystem.readFile({ path, directory: Directory.Data });
-  if (typeof data === 'string') {
-    return `data:image/jpeg;base64,${data}`;
-  }
-  return URL.createObjectURL(data);
-}
 
-function base64ToUint8Array(base64: string): Uint8Array {
-  const binary = atob(base64);
-  const bytes = new Uint8Array(binary.length);
-  for (let i = 0; i < binary.length; i++) {
-    bytes[i] = binary.charCodeAt(i);
+  try {
+    const { data } = await Filesystem.readFile({ path, directory: Directory.Data });
+    if (typeof data === 'string') {
+      return `data:image/jpeg;base64,${data}`;
+    }
+    rememberBlob(path, data);
+    return URL.createObjectURL(data);
+  } catch (localErr) {
+    const remoteBlob = await fetchRemotePhotoBlobDeduped(path);
+    if (remoteBlob) {
+      return URL.createObjectURL(remoteBlob);
+    }
+    throw localErr;
   }
-  return bytes;
 }
 
 /** Load a persisted meal image as a File for re-analyze. Returns null on read failure. */
@@ -81,7 +197,22 @@ export async function loadMealImageAsFile(path: string): Promise<File | null> {
       return new File([data], 'retry.jpg', { type: 'image/jpeg' });
     }
   } catch {
-    // Missing or unreadable meal image — caller keeps meal in error
+    // Fall through to memory cache / remote S3 fallback
   }
+
+  const cached = memoryBlobCache.get(path);
+  if (cached) {
+    const bytes = await cached.arrayBuffer();
+    return new File([bytes], 'retry.jpg', { type: cached.type || 'image/jpeg' });
+  }
+
+  const remoteBlob = await fetchRemotePhotoBlobDeduped(path);
+  if (remoteBlob) {
+    const bytes = await remoteBlob.arrayBuffer();
+    return new File([bytes], 'retry.jpg', {
+      type: remoteBlob.type || 'image/jpeg',
+    });
+  }
+
   return null;
 }

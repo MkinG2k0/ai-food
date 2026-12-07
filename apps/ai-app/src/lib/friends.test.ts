@@ -257,6 +257,88 @@ describe('buildFriendProfile', () => {
     ]);
   });
 
+  it('returns photoIds only when sharePhotosToFriends is true and MealPhoto exists', async () => {
+    const uuid1 = '11111111-1111-4111-8111-111111111111';
+    const uuid2 = '22222222-2222-4222-8222-222222222222';
+    const mealTimestamp = new Date('2026-08-20T12:00:00.000Z');
+    const findUnique = vi.fn().mockResolvedValue({
+      id: 'friend-1',
+      firstName: 'Friend',
+      username: 'friend_user',
+      clientStreak: null,
+      goalKg: null,
+      nutritionProfile: null,
+      clientSettings: { sharePhotosToFriends: true },
+    });
+    const mealFindMany = vi.fn().mockResolvedValue([
+      {
+        id: 'm1',
+        timestamp: mealTimestamp,
+        name: 'Lunch',
+        items: [],
+        totalCalories: 350,
+        imageUri: `meal-images/${uuid1}.jpg`,
+        imageUris: [`meal-images/${uuid1}.jpg`, `meal-images/${uuid2}.jpg`],
+      },
+    ]);
+    const mealPhotoFindMany = vi.fn().mockResolvedValue([{ id: uuid1 }]);
+    const weightFindFirst = vi.fn().mockResolvedValue(null);
+    const weightFindMany = vi.fn().mockResolvedValue([]);
+
+    const profile = await buildFriendProfile(
+      {
+        user: { findUnique },
+        meal: { findMany: mealFindMany },
+        mealPhoto: { findMany: mealPhotoFindMany },
+        weightEntry: { findFirst: weightFindFirst, findMany: weightFindMany },
+      } as never,
+      'friend-1',
+    );
+
+    expect(profile?.sharePhotosToFriends).toBe(true);
+    expect(profile?.meals[0].photoIds).toEqual([uuid1]);
+  });
+
+  it('omits photoIds when sharePhotosToFriends is false', async () => {
+    const uuid1 = '11111111-1111-4111-8111-111111111111';
+    const findUnique = vi.fn().mockResolvedValue({
+      id: 'friend-1',
+      firstName: 'Friend',
+      username: 'friend_user',
+      clientStreak: null,
+      goalKg: null,
+      nutritionProfile: null,
+      clientSettings: { sharePhotosToFriends: false },
+    });
+    const mealFindMany = vi.fn().mockResolvedValue([
+      {
+        id: 'm1',
+        timestamp: new Date('2026-08-20T12:00:00.000Z'),
+        name: 'Lunch',
+        items: [],
+        totalCalories: 350,
+        imageUri: `meal-images/${uuid1}.jpg`,
+        imageUris: [`meal-images/${uuid1}.jpg`],
+      },
+    ]);
+    const mealPhotoFindMany = vi.fn();
+    const weightFindFirst = vi.fn().mockResolvedValue(null);
+    const weightFindMany = vi.fn().mockResolvedValue([]);
+
+    const profile = await buildFriendProfile(
+      {
+        user: { findUnique },
+        meal: { findMany: mealFindMany },
+        mealPhoto: { findMany: mealPhotoFindMany },
+        weightEntry: { findFirst: weightFindFirst, findMany: weightFindMany },
+      } as never,
+      'friend-1',
+    );
+
+    expect(mealPhotoFindMany).not.toHaveBeenCalled();
+    expect(profile?.meals[0]).not.toHaveProperty('photoIds');
+  });
+
   it('returns null when user is missing', async () => {
     const findUnique = vi.fn().mockResolvedValue(null);
     await expect(
@@ -266,11 +348,12 @@ describe('buildFriendProfile', () => {
 });
 
 describe('parseSharePhotosToFriends', () => {
-  it('defaults to true when field missing', () => {
-    expect(parseSharePhotosToFriends({ customInstructions: '' })).toBe(true);
+  it('defaults to false when field missing', () => {
+    expect(parseSharePhotosToFriends({ customInstructions: '' })).toBe(false);
+    expect(parseSharePhotosToFriends(null)).toBe(false);
   });
 
-  it('reads explicit false', () => {
+  it('reads explicit true', () => {
     expect(
       parseSharePhotosToFriends({
         customInstructions: '',
@@ -280,9 +363,9 @@ describe('parseSharePhotosToFriends', () => {
         featureHealthiness: true,
         featureComposition: true,
         calendarRings: { kcal: true, protein: true, fat: false, carbs: false },
-        sharePhotosToFriends: false,
+        sharePhotosToFriends: true,
       }),
-    ).toBe(false);
+    ).toBe(true);
   });
 });
 
