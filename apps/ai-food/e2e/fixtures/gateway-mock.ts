@@ -523,6 +523,16 @@ export async function mockAiGateway(page: Page): Promise<void> {
 
 
 
+    if (url.includes('/user/friends/stories') && method === 'GET') {
+      const token = userTokenFrom(route);
+      if (!token || token !== E2E_DEMO_TOKEN) {
+        await json(route, 401, { error: 'unauthorized' });
+        return;
+      }
+      await json(route, 200, { stories: [] });
+      return;
+    }
+
     if (url.includes('/user/friends/requests') && method === 'GET') {
       const token = userTokenFrom(route);
       if (!token || token !== E2E_DEMO_TOKEN) {
@@ -536,6 +546,7 @@ export async function mockAiGateway(page: Page): Promise<void> {
     if (
       url.includes('/user/friends') &&
       !url.includes('/requests') &&
+      !url.includes('/stories') &&
       !url.includes('/profile') &&
       method === 'GET'
     ) {

@@ -1,4 +1,5 @@
 import type { FriendRequestsResponse, FriendSummary } from '../api/friendsApi';
+import { useSeenStoriesStore } from './storiesSeenStore';
 
 const FRIENDS_CACHE_KEY = 'ai-food-friends';
 const REQUESTS_CACHE_KEY = 'ai-food-friend-requests';
@@ -73,6 +74,7 @@ export function clearFriendsCache(): void {
   } catch {
     // ignore
   }
+  useSeenStoriesStore.getState().clearSeenStories();
 }
 
 /** Keep previous order, update known rows, append newcomers. */

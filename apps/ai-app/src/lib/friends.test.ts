@@ -12,6 +12,8 @@ import {
   displayName,
   assertFriendship,
   buildFriendProfile,
+  buildFriendStories,
+  friendStoriesWindowStart,
   removeFriendship,
 } from './friends.js';
 
@@ -534,5 +536,233 @@ describe('allowsDevSelfFriendRequest', () => {
     process.env.NODE_ENV = 'production';
     expect(allowsDevSelfFriendRequest()).toBe(false);
     process.env.NODE_ENV = prev;
+  });
+});
+
+describe('friendStoriesWindowStart', () => {
+  it('returns exactly 24 hours before now', () => {
+    const now = new Date('2026-12-09T12:00:00.000Z');
+    expect(friendStoriesWindowStart(now).toISOString()).toBe(
+      '2026-12-08T12:00:00.000Z',
+    );
+  });
+});
+
+describe('buildFriendStories', () => {
+  const photo1 = '11111111-1111-4111-8111-111111111111';
+  const photo2 = '22222222-2222-4222-8222-222222222222';
+  const photoPrivate = '33333333-3333-4333-8333-333333333333';
+
+  it('returns empty array when user has no accepted friends', async () => {
+    const friendRequestFindMany = vi.fn().mockResolvedValue([]);
+    const mealFindMany = vi.fn();
+    const res = await buildFriendStories(
+      {
+        friendRequest: { findMany: friendRequestFindMany },
+        meal: { findMany: mealFindMany },
+      } as never,
+      'me',
+    );
+    expect(res).toEqual([]);
+    expect(mealFindMany).not.toHaveBeenCalled();
+  });
+
+  it('enforces photo privacy, keeps chronological meals per friend, and sorts friends by latestMealAt desc', async () => {
+    const now = new Date('2026-12-09T15:00:00.000Z');
+    const friendRequestFindMany = vi.fn().mockResolvedValue([
+      {
+        fromUserId: 'me',
+        toUserId: 'friend-a',
+        fromUser: { id: 'me', firstName: 'Me', username: 'me', photoUrl: null, clientSettings: null },
+        toUser: {
+          id: 'friend-a',
+          firstName: 'Алексей',
+          username: 'alex',
+          photoUrl: 'https://t.me/alex.jpg',
+          clientSettings: { sharePhotosToFriends: true },
+        },
+      },
+      {
+        fromUserId: 'friend-b',
+        toUserId: 'me',
+        fromUser: {
+          id: 'friend-b',
+          firstName: 'Мария',
+          username: 'maria',
+          photoUrl: null,
+          clientSettings: { sharePhotosToFriends: false },
+        },
+        toUser: { id: 'me', firstName: 'Me', username: 'me', photoUrl: null, clientSettings: null },
+      },
+      {
+        fromUserId: 'me',
+        toUserId: 'friend-empty',
+        fromUser: { id: 'me', firstName: 'Me', username: 'me', photoUrl: null, clientSettings: null },
+        toUser: {
+          id: 'friend-empty',
+          firstName: 'Пустой',
+          username: 'empty',
+          photoUrl: null,
+          clientSettings: null,
+        },
+      },
+    ]);
+
+    const mealFindMany = vi.fn().mockResolvedValue([
+      {
+        id: 'm-a-1',
+        userId: 'friend-a',
+        timestamp: new Date('2026-12-09T08:00:00.000Z'),
+        name: 'Овсянка',
+        totalCalories: 320,
+        portions: 1,
+        totalGrams: 250,
+        foodType: 'bowl',
+        healthiness: 9,
+        healthinessReason: 'Много клетчатки',
+        micronutrients: [{ id: 'vit_c', amount: 12, unit: 'mg' }],
+        imageUri: `meal-images/${photo1}.jpg`,
+        imageUris: [`meal-images/${photo1}.jpg`, `meal-images/${photo2}.jpg`],
+        items: [
+          { name: 'Овсянка', calories: 320, protein: 11, fat: 6, carbs: 54, fiber: 5, grams: 250 },
+        ],
+      },
+      {
+        id: 'm-b-1',
+        userId: 'friend-b',
+        timestamp: new Date('2026-12-09T13:00:00.000Z'),
+        name: 'Пицца Маргарита',
+        totalCalories: 780,
+        portions: 1,
+        totalGrams: 380,
+        foodType: 'pizza',
+        healthiness: 5,
+        healthinessReason: null,
+        micronutrients: null,
+        imageUri: `meal-images/${photoPrivate}.jpg`,
+        imageUris: [`meal-images/${photoPrivate}.jpg`],
+        items: [
+          { name: 'Тесто и сыр', calories: 780, protein: 32, fat: 28, carbs: 96, fiber: 3, grams: 380 },
+        ],
+      },
+      {
+        id: 'm-a-2',
+        userId: 'friend-a',
+        timestamp: new Date('2026-12-09T14:00:00.000Z'),
+        name: 'Салат Цезарь',
+        totalCalories: 450,
+        portions: null,
+        totalGrams: 300,
+        foodType: 'salad',
+        healthiness: 8,
+        healthinessReason: 'Хороший баланс белка',
+        micronutrients: null,
+        imageUri: null,
+        imageUris: null,
+        items: [
+          { name: 'Курица и салат', calories: 450, protein: 35, fat: 20, carbs: 25, fiber: 4, grams: 300 },
+        ],
+      },
+    ]);
+
+    const mealPhotoFindMany = vi.fn().mockResolvedValue([
+      { id: photo1, userId: 'friend-a' },
+    ]);
+
+    const stories = await buildFriendStories(
+      {
+        friendRequest: { findMany: friendRequestFindMany },
+        meal: { findMany: mealFindMany },
+        mealPhoto: { findMany: mealPhotoFindMany },
+      } as never,
+      'me',
+      now,
+    );
+
+    expect(mealPhotoFindMany).toHaveBeenCalledWith({
+      where: {
+        userId: { in: ['friend-a'] },
+        id: { in: [photo1, photo2] },
+      },
+      select: { id: true, userId: true },
+    });
+
+    expect(stories).toHaveLength(2);
+    expect(stories.map((s) => s.userId)).toEqual(['friend-a', 'friend-b']);
+
+    const alex = stories[0]!;
+    expect(alex.sharePhotosToFriends).toBe(true);
+    expect(alex.photoUrl).toBe('https://t.me/alex.jpg');
+    expect(alex.latestMealAt).toBe('2026-12-09T14:00:00.000Z');
+    expect(alex.meals.map((m) => m.id)).toEqual(['m-a-1', 'm-a-2']);
+    expect(alex.meals[0]).toMatchObject({
+      id: 'm-a-1',
+      fiber: 5,
+      foodType: 'bowl',
+      healthiness: 9,
+      healthinessReason: 'Много клетчатки',
+      photoIds: [photo1],
+    });
+    expect(alex.meals[1]!.photoIds).toBeUndefined();
+
+    const maria = stories[1]!;
+    expect(maria.sharePhotosToFriends).toBe(false);
+    expect(maria.photoUrl).toBeUndefined();
+    expect(maria.meals[0]).toMatchObject({
+      id: 'm-b-1',
+      name: 'Пицца Маргарита',
+      foodType: 'pizza',
+      fiber: 3,
+      totalCalories: 780,
+    });
+    expect(maria.meals[0]!.photoIds).toBeUndefined();
+  });
+
+  it('skips mealPhoto query completely when no friend shares photos', async () => {
+    const friendRequestFindMany = vi.fn().mockResolvedValue([
+      {
+        fromUserId: 'me',
+        toUserId: 'friend-b',
+        fromUser: { id: 'me', firstName: 'Me', username: 'me', photoUrl: null, clientSettings: null },
+        toUser: {
+          id: 'friend-b',
+          firstName: 'Мария',
+          username: 'maria',
+          photoUrl: null,
+          clientSettings: { sharePhotosToFriends: false },
+        },
+      },
+    ]);
+    const mealFindMany = vi.fn().mockResolvedValue([
+      {
+        id: 'm-b-1',
+        userId: 'friend-b',
+        timestamp: new Date('2026-12-09T13:00:00.000Z'),
+        name: 'Бургер',
+        totalCalories: 600,
+        portions: 1,
+        totalGrams: 280,
+        foodType: 'burger',
+        healthiness: null,
+        healthinessReason: null,
+        micronutrients: null,
+        imageUri: `meal-images/${photoPrivate}.jpg`,
+        imageUris: [`meal-images/${photoPrivate}.jpg`],
+        items: [],
+      },
+    ]);
+    const mealPhotoFindMany = vi.fn();
+
+    const stories = await buildFriendStories(
+      {
+        friendRequest: { findMany: friendRequestFindMany },
+        meal: { findMany: mealFindMany },
+        mealPhoto: { findMany: mealPhotoFindMany },
+      } as never,
+      'me',
+    );
+
+    expect(mealPhotoFindMany).not.toHaveBeenCalled();
+    expect(stories[0]?.meals[0]?.photoIds).toBeUndefined();
   });
 });

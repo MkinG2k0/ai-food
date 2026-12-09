@@ -6,6 +6,7 @@ import {
   friendProfileQueryKey,
   friendsErrorMessage,
   friendsQueryKey,
+  friendStoriesQueryKey,
 } from './useFriendsQueries';
 
 export function useRemoveFriendMutation() {
@@ -14,6 +15,7 @@ export function useRemoveFriendMutation() {
     mutationFn: (userId: string) => removeFriend(userId),
     onSuccess: (_data, userId) => {
       void queryClient.invalidateQueries({ queryKey: friendsQueryKey });
+      void queryClient.invalidateQueries({ queryKey: friendStoriesQueryKey });
       void queryClient.invalidateQueries({
         queryKey: friendProfileQueryKey(userId),
       });

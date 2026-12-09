@@ -6,6 +6,7 @@ import {
   fetchFriendProfile,
   fetchFriendRequests,
   fetchFriends,
+  fetchFriendStories,
   requestFriend,
 } from '../api/friendsApi';
 import {
@@ -18,8 +19,10 @@ import {
 
 export const friendsQueryKey = ['friends'] as const;
 export const friendRequestsQueryKey = ['friendRequests'] as const;
+export const friendStoriesQueryKey = ['friendStories'] as const;
 
 const FRIENDS_STALE_MS = 5 * 60_000;
+const STORIES_STALE_MS = 60_000;
 const FRIENDS_GC_MS = 30 * 60_000;
 
 export function friendProfileQueryKey(userId: string) {
@@ -76,6 +79,17 @@ export function useFriendProfile(userId: string | undefined, enabled = true) {
     gcTime: FRIENDS_GC_MS,
     enabled: Boolean(userId) && enabled,
     refetchOnWindowFocus: false,
+  });
+}
+
+export function useFriendStories(enabled = true) {
+  return useQuery({
+    queryKey: friendStoriesQueryKey,
+    queryFn: async () => (await fetchFriendStories()).stories,
+    staleTime: STORIES_STALE_MS,
+    gcTime: FRIENDS_GC_MS,
+    enabled,
+    refetchOnWindowFocus: true,
   });
 }
 
@@ -136,6 +150,7 @@ export function useAcceptFriendRequestMutation() {
         }
       }
       void queryClient.invalidateQueries({ queryKey: friendsQueryKey });
+      void queryClient.invalidateQueries({ queryKey: friendStoriesQueryKey });
     },
   });
 }

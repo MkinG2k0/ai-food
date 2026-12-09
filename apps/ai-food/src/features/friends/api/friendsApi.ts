@@ -92,6 +92,22 @@ export type FriendProfile = {
   meals: FriendProfileMeal[];
 };
 
+export type FriendStoryMeal = FriendProfileMeal & {
+  fiber: number;
+  healthiness?: number;
+  healthinessReason?: string;
+};
+
+export type FriendStoryGroup = {
+  userId: string;
+  displayName: string;
+  username: string | null;
+  photoUrl?: string;
+  sharePhotosToFriends: boolean;
+  latestMealAt: string;
+  meals: FriendStoryMeal[];
+};
+
 export async function requestFriend(query: string): Promise<{
   requestId: string;
   status: 'pending';
@@ -155,6 +171,21 @@ export async function fetchFriendProfile(userId: string): Promise<FriendProfile>
   return {
     ...data,
     weights: Array.isArray(data.weights) ? data.weights : [],
+  };
+}
+
+export async function fetchFriendStories(): Promise<{
+  stories: FriendStoryGroup[];
+}> {
+  const headers = await getQuotaHeaders('other');
+  const res = await fetch(`${gatewayBase()}/user/friends/stories`, {
+    method: 'GET',
+    headers,
+  });
+  if (!res.ok) await parseError(res);
+  const data = (await res.json()) as { stories?: FriendStoryGroup[] };
+  return {
+    stories: Array.isArray(data.stories) ? data.stories : [],
   };
 }
 

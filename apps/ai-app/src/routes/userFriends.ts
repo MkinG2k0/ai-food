@@ -9,6 +9,7 @@ import {
   assertFriendship,
   allowsDevSelfFriendRequest,
   buildFriendProfile,
+  buildFriendStories,
   displayName,
   friendMealsWindowStart,
   listAcceptedFriends,
@@ -199,6 +200,16 @@ userFriendsRouter.get(
     }
 
     res.status(200).json({ incoming, outgoing });
+  }),
+);
+
+userFriendsRouter.get(
+  '/stories',
+  asyncHandler(async (req, res) => {
+    const payload = await requireUser(req);
+    const prisma = requireDb();
+    const stories = await buildFriendStories(prisma, payload.sub);
+    res.status(200).json({ stories });
   }),
 );
 

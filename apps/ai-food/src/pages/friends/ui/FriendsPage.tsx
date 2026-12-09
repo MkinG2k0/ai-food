@@ -6,6 +6,7 @@ import {
   FriendListRow,
   FriendRequestRow,
   friendsErrorMessage,
+  FriendsStoriesBar,
   useAcceptFriendRequestMutation,
   useDeclineFriendRequestMutation,
   useFriendRequests,
@@ -87,6 +88,7 @@ export function FriendsPage() {
       headerClassName="pb-4"
       mainClassName="space-y-5 pb-10 pt-2"
     >
+      <FriendsStoriesBar className="-mx-4 px-4" />
       <form className="flex items-stretch gap-2" onSubmit={(e) => void handleSubmit(e)}>
         <input
           type="text"

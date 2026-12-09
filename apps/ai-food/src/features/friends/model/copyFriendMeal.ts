@@ -26,7 +26,7 @@ function normalizeFoodType(raw: string | undefined): FoodType | undefined {
   return raw && FOOD_TYPE_SET.has(raw) ? (raw as FoodType) : undefined;
 }
 
-function normalizeMicronutrients(
+export function normalizeMicronutrients(
   raw: unknown,
 ): MicronutrientEstimate[] | undefined {
   if (!Array.isArray(raw)) return undefined;

@@ -21,6 +21,7 @@ const mocks = vi.hoisted(() => ({
   listAcceptedFriends: vi.fn(),
   assertFriendship: vi.fn(),
   buildFriendProfile: vi.fn(),
+  buildFriendStories: vi.fn(),
 }));
 
 vi.mock('../lib/prisma.js', () => ({
@@ -43,6 +44,7 @@ vi.mock('../lib/friends.js', async (importOriginal) => {
     listAcceptedFriends: mocks.listAcceptedFriends,
     assertFriendship: mocks.assertFriendship,
     buildFriendProfile: mocks.buildFriendProfile,
+    buildFriendStories: mocks.buildFriendStories,
   };
 });
 
@@ -678,5 +680,55 @@ describe('GET /user/friends/:userId/photos/:photoId', () => {
       .get(`/user/friends/${targetId}/photos/${validPhotoId}`)
       .set('x-user-token', 'jwt');
     expect(res.status).toBe(404);
+  });
+});
+
+describe('GET /user/friends/stories', () => {
+  beforeEach(() => {
+    mocks.isDatabaseConfigured.mockReturnValue(true);
+    mocks.getPrisma.mockReturnValue({});
+    mocks.verifyUserToken.mockResolvedValue({ sub: callerId, telegramId: '1' });
+  });
+
+  afterEach(() => vi.clearAllMocks());
+
+  it('401 without token', async () => {
+    const res = await request(createApp()).get('/user/friends/stories');
+    expect(res.status).toBe(401);
+    expect(mocks.buildFriendStories).not.toHaveBeenCalled();
+  });
+
+  it('200 returns friend stories list', async () => {
+    const storyGroups = [
+      {
+        userId: targetId,
+        displayName: 'Bob',
+        username: 'bob',
+        sharePhotosToFriends: false,
+        latestMealAt: '2026-12-09T12:00:00.000Z',
+        meals: [
+          {
+            id: 'meal-1',
+            timestamp: '2026-12-09T12:00:00.000Z',
+            name: 'Пицца',
+            totalCalories: 700,
+            protein: 30,
+            fat: 25,
+            carbs: 80,
+            fiber: 4,
+            foodType: 'pizza',
+          },
+        ],
+      },
+    ];
+    mocks.buildFriendStories.mockResolvedValue(storyGroups);
+
+    const res = await request(createApp())
+      .get('/user/friends/stories')
+      .set('x-user-token', 'jwt');
+
+    expect(res.status).toBe(200);
+    expect(res.body).toEqual({ stories: storyGroups });
+    expect(mocks.buildFriendStories).toHaveBeenCalledWith({}, callerId);
   });
 });
