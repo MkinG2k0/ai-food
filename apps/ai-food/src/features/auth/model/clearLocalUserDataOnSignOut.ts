@@ -48,6 +48,7 @@ export function clearLocalUserDataOnSignOut(): void {
     calendarRings: { ...DEFAULT_CALENDAR_RINGS },
     statsMicronutrientIds: [...DEFAULT_STATS_MICRONUTRIENT_IDS],
     sharePhotosToFriends: false,
+    showFriendStories: true,
     clientUpdatedAt: SETTINGS_EPOCH_ISO,
   });
 

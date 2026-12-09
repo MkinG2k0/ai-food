@@ -1,5 +1,45 @@
 import type { ApiError } from '@ai-food/shared-types';
-import { getQuotaHeaders } from '@/features/auth';
+import {
+  getQuotaHeaders,
+  isAuthMockEnabled,
+  useAuthStore,
+} from '@/features/auth';
+import { registerFriendPhotoMockResolver } from '@/shared/lib';
+import {
+  getDemoFriendPhotoBlob,
+  getDemoFriendProfile,
+  getDemoFriendRequests,
+  getDemoFriends,
+  getDemoFriendStories,
+  isDemoFriendId,
+  LOCAL_DEMO_TOKEN,
+} from '../model/demoFriendsMock';
+
+registerFriendPhotoMockResolver?.((friendUserId, photoId) => {
+  if (!isDemoSessionActive()) return Promise.resolve(null);
+  return getDemoFriendPhotoBlob(friendUserId, photoId);
+});
+
+function isOfflineDemoToken(): boolean {
+  const token = useAuthStore?.getState?.().userToken;
+  return (
+    typeof isAuthMockEnabled === 'function' &&
+    isAuthMockEnabled() &&
+    token === LOCAL_DEMO_TOKEN
+  );
+}
+
+function isDemoSessionActive(): boolean {
+  if (typeof isAuthMockEnabled !== 'function' || !isAuthMockEnabled()) {
+    return false;
+  }
+  const state = useAuthStore?.getState?.();
+  if (!state) return false;
+  return (
+    state.userToken === LOCAL_DEMO_TOKEN ||
+    state.session?.username === 'demo_user'
+  );
+}
 
 function gatewayBase(): string {
   const url = import.meta.env.VITE_AI_GATEWAY_URL as string | undefined;
@@ -123,26 +163,59 @@ export async function requestFriend(query: string): Promise<{
 }
 
 export async function fetchFriends(): Promise<{ friends: FriendSummary[] }> {
-  const headers = await getQuotaHeaders('other');
-  const res = await fetch(`${gatewayBase()}/user/friends`, {
-    method: 'GET',
-    headers,
-  });
-  if (!res.ok) await parseError(res);
-  return (await res.json()) as { friends: FriendSummary[] };
+  if (isOfflineDemoToken()) {
+    return { friends: getDemoFriends() };
+  }
+  try {
+    const headers = await getQuotaHeaders('other');
+    const res = await fetch(`${gatewayBase()}/user/friends`, {
+      method: 'GET',
+      headers,
+    });
+    if (!res.ok) await parseError(res);
+    const data = (await res.json()) as { friends: FriendSummary[] };
+    if (isDemoSessionActive() && data.friends.length === 0) {
+      return { friends: getDemoFriends() };
+    }
+    return data;
+  } catch (err) {
+    if (isDemoSessionActive()) {
+      return { friends: getDemoFriends() };
+    }
+    throw err;
+  }
 }
 
 export async function fetchFriendRequests(): Promise<FriendRequestsResponse> {
-  const headers = await getQuotaHeaders('other');
-  const res = await fetch(`${gatewayBase()}/user/friends/requests`, {
-    method: 'GET',
-    headers,
-  });
-  if (!res.ok) await parseError(res);
-  return (await res.json()) as FriendRequestsResponse;
+  if (isOfflineDemoToken()) {
+    return getDemoFriendRequests();
+  }
+  try {
+    const headers = await getQuotaHeaders('other');
+    const res = await fetch(`${gatewayBase()}/user/friends/requests`, {
+      method: 'GET',
+      headers,
+    });
+    if (!res.ok) await parseError(res);
+    const data = (await res.json()) as FriendRequestsResponse;
+    if (
+      isDemoSessionActive() &&
+      data.incoming.length === 0 &&
+      data.outgoing.length === 0
+    ) {
+      return getDemoFriendRequests();
+    }
+    return data;
+  } catch (err) {
+    if (isDemoSessionActive()) {
+      return getDemoFriendRequests();
+    }
+    throw err;
+  }
 }
 
 export async function acceptFriendRequest(requestId: string): Promise<void> {
+  if (isOfflineDemoToken() || requestId.startsWith('demo-req-')) return;
   const headers = await getQuotaHeaders('other');
   const res = await fetch(
     `${gatewayBase()}/user/friends/requests/${encodeURIComponent(requestId)}/accept`,
@@ -152,6 +225,7 @@ export async function acceptFriendRequest(requestId: string): Promise<void> {
 }
 
 export async function declineFriendRequest(requestId: string): Promise<void> {
+  if (isOfflineDemoToken() || requestId.startsWith('demo-req-')) return;
   const headers = await getQuotaHeaders('other');
   const res = await fetch(
     `${gatewayBase()}/user/friends/requests/${encodeURIComponent(requestId)}/decline`,
@@ -161,6 +235,10 @@ export async function declineFriendRequest(requestId: string): Promise<void> {
 }
 
 export async function fetchFriendProfile(userId: string): Promise<FriendProfile> {
+  if (isDemoSessionActive() && isDemoFriendId(userId)) {
+    const demoProfile = getDemoFriendProfile(userId);
+    if (demoProfile) return demoProfile;
+  }
   const headers = await getQuotaHeaders('other');
   const res = await fetch(
     `${gatewayBase()}/user/friends/${encodeURIComponent(userId)}/profile`,
@@ -177,21 +255,36 @@ export async function fetchFriendProfile(userId: string): Promise<FriendProfile>
 export async function fetchFriendStories(): Promise<{
   stories: FriendStoryGroup[];
 }> {
-  const headers = await getQuotaHeaders('other');
-  const res = await fetch(`${gatewayBase()}/user/friends/stories`, {
-    method: 'GET',
-    headers,
-  });
-  if (!res.ok) await parseError(res);
-  const data = (await res.json()) as { stories?: FriendStoryGroup[] };
-  return {
-    stories: Array.isArray(data.stories) ? data.stories : [],
-  };
+  if (isOfflineDemoToken()) {
+    return { stories: getDemoFriendStories() };
+  }
+  try {
+    const headers = await getQuotaHeaders('other');
+    const res = await fetch(`${gatewayBase()}/user/friends/stories`, {
+      method: 'GET',
+      headers,
+    });
+    if (!res.ok) await parseError(res);
+    const data = (await res.json()) as { stories?: FriendStoryGroup[] };
+    const stories = Array.isArray(data.stories) ? data.stories : [];
+    if (isDemoSessionActive() && stories.length === 0) {
+      return { stories: getDemoFriendStories() };
+    }
+    return { stories };
+  } catch (err) {
+    if (isDemoSessionActive()) {
+      return { stories: getDemoFriendStories() };
+    }
+    throw err;
+  }
 }
 
 export async function removeFriend(
   userId: string,
 ): Promise<{ status: 'removed' }> {
+  if (isOfflineDemoToken() || isDemoFriendId(userId)) {
+    return { status: 'removed' };
+  }
   const headers = await getQuotaHeaders('other');
   const res = await fetch(
     `${gatewayBase()}/user/friends/${encodeURIComponent(userId)}`,

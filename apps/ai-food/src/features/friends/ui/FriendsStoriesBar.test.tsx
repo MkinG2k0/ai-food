@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
+import { useSettingsStore } from '@/features/settings';
 import type { FriendStoryGroup } from '../api/friendsApi';
 import { useSeenStoriesStore } from '../model/storiesSeenStore';
 import { FriendsStoriesBar } from './FriendsStoriesBar';
@@ -81,11 +82,12 @@ describe('FriendsStoriesBar', () => {
   beforeEach(() => {
     localStorage.clear();
     useSeenStoriesStore.getState().clearSeenStories();
+    useSettingsStore.setState({ showFriendStories: true });
     mocks.userToken = 'tok-1';
     mocks.stories = storyGroups;
   });
 
-  it('renders nothing when logged out or stories list is empty', () => {
+  it('renders nothing when logged out, disabled in settings, or stories list is empty', () => {
     mocks.userToken = null;
     const { container, rerender } = render(
       <MemoryRouter>
@@ -95,6 +97,15 @@ describe('FriendsStoriesBar', () => {
     expect(container.firstChild).toBeNull();
 
     mocks.userToken = 'tok-1';
+    useSettingsStore.setState({ showFriendStories: false });
+    rerender(
+      <MemoryRouter>
+        <FriendsStoriesBar />
+      </MemoryRouter>,
+    );
+    expect(container.firstChild).toBeNull();
+
+    useSettingsStore.setState({ showFriendStories: true });
     mocks.stories = [];
     rerender(
       <MemoryRouter>

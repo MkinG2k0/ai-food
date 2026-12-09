@@ -6,6 +6,10 @@ vi.mock('@/features/auth', () => ({
     'X-User-Token': 'jwt-token',
     'X-Usage-Kind': 'other',
   })),
+  isAuthMockEnabled: () => false,
+  useAuthStore: {
+    getState: () => ({ userToken: 'jwt-token', session: null }),
+  },
 }));
 
 describe('friendsApi', () => {

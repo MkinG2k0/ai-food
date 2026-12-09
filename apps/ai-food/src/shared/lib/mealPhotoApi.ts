@@ -1,9 +1,20 @@
 let authTokenGetter: () => string | null = () => null;
+let friendPhotoMockResolver:
+  | ((friendUserId: string, photoId: string) => Promise<Blob | null>)
+  | null = null;
 
 export function registerMealPhotoAuthTokenGetter(
   getter: () => string | null,
 ): void {
   authTokenGetter = getter;
+}
+
+export function registerFriendPhotoMockResolver(
+  resolver:
+    | ((friendUserId: string, photoId: string) => Promise<Blob | null>)
+    | null,
+): void {
+  friendPhotoMockResolver = resolver;
 }
 
 export function getMealPhotoAuthToken(): string | null {
@@ -121,6 +132,11 @@ export async function fetchFriendMealPhotoBlobApi(
   friendUserId: string,
   photoId: string,
 ): Promise<Blob | null> {
+  if (friendPhotoMockResolver) {
+    const mocked = await friendPhotoMockResolver(friendUserId, photoId);
+    if (mocked) return mocked;
+  }
+
   const base = gatewayBase();
   const userToken = getMealPhotoAuthToken();
   if (!base || !userToken) return null;

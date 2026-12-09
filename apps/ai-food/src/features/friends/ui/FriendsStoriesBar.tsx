@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react';
 import { useAuthStore } from '@/features/auth';
+import { useSettingsStore } from '@/features/settings';
 import type { FriendStoryGroup } from '../api/friendsApi';
 import {
   firstUnseenSlideIndex,
@@ -23,8 +24,10 @@ type ViewerSession = {
 
 export function FriendsStoriesBar({ className }: FriendsStoriesBarProps) {
   const userToken = useAuthStore((s) => s.userToken);
+  const showFriendStories = useSettingsStore((s) => s.showFriendStories);
   const loggedIn = Boolean(userToken);
-  const { data: stories = [] } = useFriendStories(loggedIn);
+  const enabled = loggedIn && showFriendStories;
+  const { data: stories = [] } = useFriendStories(enabled);
   const seenByMealId = useSeenStoriesStore((s) => s.seenByMealId);
   const [viewerSession, setViewerSession] = useState<ViewerSession | null>(
     null,
@@ -35,7 +38,7 @@ export function FriendsStoriesBar({ className }: FriendsStoriesBarProps) {
     [stories, seenByMealId],
   );
 
-  if (!loggedIn || orderedGroups.length === 0) {
+  if (!enabled || orderedGroups.length === 0) {
     return null;
   }
 

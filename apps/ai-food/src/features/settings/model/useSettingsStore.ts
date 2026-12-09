@@ -185,6 +185,7 @@ export type SettingsSyncPayload = {
   featureComposition: boolean;
   calendarRings: CalendarRingsSelection;
   sharePhotosToFriends: boolean;
+  showFriendStories?: boolean;
 };
 
 export function settingsSyncPayloadFromState(s: {
@@ -196,6 +197,7 @@ export function settingsSyncPayloadFromState(s: {
   featureComposition: boolean;
   calendarRings: CalendarRingsSelection;
   sharePhotosToFriends: boolean;
+  showFriendStories?: boolean;
 }): SettingsSyncPayload {
   return {
     customInstructions: s.customInstructions,
@@ -206,6 +208,7 @@ export function settingsSyncPayloadFromState(s: {
     featureComposition: s.featureComposition,
     calendarRings: { ...s.calendarRings },
     sharePhotosToFriends: s.sharePhotosToFriends,
+    showFriendStories: s.showFriendStories ?? true,
   };
 }
 
@@ -229,6 +232,9 @@ interface SettingsState {
   /** When false, friends see text-only meal rows in profile (D-01). */
   sharePhotosToFriends: boolean;
   setSharePhotosToFriends: (value: boolean) => void;
+  /** Show Friends Stories tray above calendar and in Friends page. */
+  showFriendStories: boolean;
+  setShowFriendStories: (value: boolean) => void;
   /** Which КБЖУ rings to show on the calendar (any combination). */
   calendarRings: CalendarRingsSelection;
   setCalendarRing: (key: CalendarRingKey, enabled: boolean) => void;
@@ -285,6 +291,9 @@ export const useSettingsStore = create<SettingsState>()(
       sharePhotosToFriends: false,
       setSharePhotosToFriends: (value) =>
         set({ sharePhotosToFriends: value, clientUpdatedAt: bumpClock() }),
+      showFriendStories: true,
+      setShowFriendStories: (value) =>
+        set({ showFriendStories: value, clientUpdatedAt: bumpClock() }),
       calendarRings: { ...DEFAULT_CALENDAR_RINGS },
       setCalendarRing: (key, enabled) =>
         set((s) => ({
@@ -339,7 +348,7 @@ export const useSettingsStore = create<SettingsState>()(
     }),
     {
       name: 'ai-food-settings',
-      version: 8,
+      version: 9,
       storage: createJSONStorage(() => capacitorStorage),
       migrate: (persisted, version) => {
         if (!isCalendarRingsRecord(persisted)) {
@@ -379,6 +388,12 @@ export const useSettingsStore = create<SettingsState>()(
         }
         if (version < 8) {
           next.sharePhotosToFriends = false;
+        }
+        if (version < 9) {
+          next.showFriendStories =
+            typeof next.showFriendStories === 'boolean'
+              ? next.showFriendStories
+              : true;
         }
         return next as unknown as SettingsState;
       },

@@ -136,6 +136,7 @@ export function SettingsPage() {
   const [themeOpen, setThemeOpen] = useState(false);
   const [profileOpen, setProfileOpen] = useState(false);
   const [calendarRingsOpen, setCalendarRingsOpen] = useState(false);
+  const [storiesOpen, setStoriesOpen] = useState(false);
   const [analysisOpen, setAnalysisOpen] = useState(false);
   const [privacyOpen, setPrivacyOpen] = useState(false);
   const [dataOpen, setDataOpen] = useState(false);
@@ -166,6 +167,8 @@ export function SettingsPage() {
   const setFeatureComposition = useSettingsStore((s) => s.setFeatureComposition);
   const sharePhotosToFriends = useSettingsStore((s) => s.sharePhotosToFriends);
   const setSharePhotosToFriends = useSettingsStore((s) => s.setSharePhotosToFriends);
+  const showFriendStories = useSettingsStore((s) => s.showFriendStories);
+  const setShowFriendStories = useSettingsStore((s) => s.setShowFriendStories);
   const calendarRings = useSettingsStore((s) => s.calendarRings);
   const setCalendarRing = useSettingsStore((s) => s.setCalendarRing);
   const reminders = useSettingsStore((s) => s.reminders);
@@ -749,6 +752,43 @@ export function SettingsPage() {
                 })}
               </div>
             </>
+          )}
+        </section>
+
+        <section className="space-y-3">
+          <button
+            type="button"
+            className="flex w-full items-center justify-between gap-2 text-left"
+            aria-expanded={storiesOpen}
+            onClick={() => setStoriesOpen((open) => !open)}
+          >
+            <h2 className="text-sm font-medium leading-none">Сторис</h2>
+            <ChevronDown
+              className={`h-4 w-4 shrink-0 text-muted-foreground transition-transform ${
+                storiesOpen ? 'rotate-180' : ''
+              }`}
+            />
+          </button>
+          {storiesOpen && (
+            <label className="flex items-start gap-3 cursor-pointer">
+              <Checkbox
+                className="mt-1"
+                checked={showFriendStories}
+                onCheckedChange={(value) => {
+                  setShowFriendStories(value === true);
+                  queueSettingsSoon();
+                }}
+              />
+              <span className="space-y-0.5">
+                <span className="block text-sm font-medium">
+                  Показывать сторис друзей
+                </span>
+                <span className="block text-sm text-muted-foreground">
+                  Лента историй друзей за последние 24 часа над календарём на
+                  главной и в разделе «Друзья».
+                </span>
+              </span>
+            </label>
           )}
         </section>
 

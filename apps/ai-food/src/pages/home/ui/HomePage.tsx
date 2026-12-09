@@ -2,7 +2,6 @@ import { useEffect, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { Plus } from 'lucide-react';
 import { AddFoodSheet, type AddFoodAutoAction } from '@/features/add-food';
-import { FriendsStoriesBar } from '@/features/friends';
 import { LatestNewsSheet } from '@/features/news';
 import { useDiaryStore } from '@/entities/meal';
 import { DailyHeader } from '@/widgets/daily-header';
@@ -59,7 +58,6 @@ export function HomePage() {
         onWeekChange={handleWeekChange}
       />
       <main className="min-h-0 flex-1 overflow-y-auto px-4 py-4 pb-24 pt-0">
-        <FriendsStoriesBar className="-mx-4 px-4 pb-3 pt-2" />
         <MealList selectedDate={selectedDate} />
       </main>
       <AddFoodSheet

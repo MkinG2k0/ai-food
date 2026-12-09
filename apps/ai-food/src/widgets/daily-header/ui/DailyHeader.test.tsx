@@ -42,6 +42,7 @@ vi.mock('@/features/settings', () => ({
 
 vi.mock('@/features/friends', () => ({
   FriendsBellButton: () => null,
+  FriendsStoriesBar: () => null,
 }));
 
 vi.mock('@/features/streak', () => ({

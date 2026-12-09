@@ -6,7 +6,7 @@ import { localDateKey } from '@/entities/streak';
 import { useProfileStore } from '@/features/onboarding';
 import { useSettingsStore } from '@/features/settings';
 import { StreakSheet, useStreak } from '@/features/streak';
-import { FriendsBellButton } from '@/features/friends';
+import { FriendsBellButton, FriendsStoriesBar } from '@/features/friends';
 import { isDevFastStartEnabled, isSameDay, useSearchParamSheet } from '@/shared/lib';
 import { WeekStrip } from './WeekStrip';
 import { NutritionSummaryCard } from './NutritionSummaryCard';
@@ -117,6 +117,8 @@ export function DailyHeader({
           </button>
         </div>
       </div>
+
+      <FriendsStoriesBar className="-mx-4 mt-2.5 px-4" />
 
       <WeekStrip
         weekOffset={weekOffset}

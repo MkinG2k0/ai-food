@@ -28,6 +28,7 @@ export {
   fetchMealPhotoBlobApi,
   fetchMissingMealPhotoIdsApi,
   fetchFriendMealPhotoBlobApi,
+  registerFriendPhotoMockResolver,
 } from './mealPhotoApi';
 export {
   appDebugLog,

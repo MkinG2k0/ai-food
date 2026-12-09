@@ -24,6 +24,7 @@ const sampleSettings = {
   featureComposition: false,
   calendarRings: { kcal: true, protein: true, fat: false, carbs: false },
   sharePhotosToFriends: true,
+  showFriendStories: true,
 };
 
 describe('applySettingsSync LWW', () => {
