@@ -120,148 +120,150 @@ export function StoryMealDetailSheet({
   return (
     <BottomSheet open={open} onClose={onClose} containerClassName="z-[60]">
       <div
-        className="max-h-[min(78vh,36rem)] space-y-5 overflow-y-auto px-1"
+        className="flex max-h-[min(82dvh,38rem)] flex-col"
         data-testid="story-meal-detail-sheet"
       >
-        <div className="flex items-start gap-3">
-          <div
-            className={`flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl ${foodType.tileClass}`}
-            aria-label={foodType.label}
-            role="img"
-          >
-            <FoodTypeIcon className={`h-6 w-6 ${foodType.iconClass}`} aria-hidden />
-          </div>
-          <div className="min-w-0 flex-1">
-            <h2 className="text-lg font-semibold leading-snug">{dishName}</h2>
-            <p className="mt-0.5 text-sm text-muted-foreground">
-              {friend.displayName} · {formatStoryDateTime(meal.timestamp)}
-            </p>
-            {metaLine ? (
-              <p className="mt-0.5 text-xs text-muted-foreground">{metaLine}</p>
-            ) : null}
-          </div>
-        </div>
-
-        <div className="space-y-3 rounded-2xl border border-border/60 bg-card p-3.5">
-          <div className="flex items-baseline justify-between gap-2">
-            <span className="text-sm font-medium text-muted-foreground">
-              Калорийность
-            </span>
-            <div className="flex items-baseline gap-1">
-              <span
-                className="text-2xl font-bold tabular-nums leading-none"
-                style={{ color: RING_COLORS.kcal }}
-              >
-                {Math.round(meal.totalCalories)}
-              </span>
-              <span className="text-xs font-medium text-muted-foreground">ккал</span>
+        <div className="min-h-0 flex-1 space-y-4 overflow-y-auto overscroll-contain px-1 pb-4 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+          <div className="flex items-start gap-3">
+            <div
+              className={`flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl ${foodType.tileClass}`}
+              aria-label={foodType.label}
+              role="img"
+            >
+              <FoodTypeIcon className={`h-6 w-6 ${foodType.iconClass}`} aria-hidden />
+            </div>
+            <div className="min-w-0 flex-1">
+              <h2 className="text-lg font-semibold leading-snug">{dishName}</h2>
+              <p className="mt-0.5 text-sm text-muted-foreground">
+                {friend.displayName} · {formatStoryDateTime(meal.timestamp)}
+              </p>
+              {metaLine ? (
+                <p className="mt-0.5 text-xs text-muted-foreground">{metaLine}</p>
+              ) : null}
             </div>
           </div>
 
-          {totalMacroKcal > 0 ? (
+          <div className="space-y-3 rounded-2xl border border-border/60 bg-card p-3.5">
+            <div className="flex items-baseline justify-between gap-2">
+              <span className="text-sm font-medium text-muted-foreground">
+                Калорийность
+              </span>
+              <div className="flex items-baseline gap-1">
+                <span
+                  className="text-2xl font-bold tabular-nums leading-none"
+                  style={{ color: RING_COLORS.kcal }}
+                >
+                  {Math.round(meal.totalCalories)}
+                </span>
+                <span className="text-xs font-medium text-muted-foreground">ккал</span>
+              </div>
+            </div>
+
+            {totalMacroKcal > 0 ? (
+              <div
+                className="flex h-2 w-full overflow-hidden rounded-full bg-muted"
+                aria-hidden
+              >
+                <div
+                  style={{
+                    width: `${(proteinKcal / totalMacroKcal) * 100}%`,
+                    backgroundColor: RING_COLORS.protein,
+                  }}
+                />
+                <div
+                  style={{
+                    width: `${(fatKcal / totalMacroKcal) * 100}%`,
+                    backgroundColor: RING_COLORS.fat,
+                  }}
+                />
+                <div
+                  style={{
+                    width: `${(carbsKcal / totalMacroKcal) * 100}%`,
+                    backgroundColor: RING_COLORS.carbs,
+                  }}
+                />
+              </div>
+            ) : null}
+
             <div
-              className="flex h-2 w-full overflow-hidden rounded-full bg-muted"
-              aria-hidden
+              className={`grid gap-2 ${
+                macroCards.length === 4 ? 'grid-cols-4' : 'grid-cols-3'
+              }`}
             >
-              <div
-                style={{
-                  width: `${(proteinKcal / totalMacroKcal) * 100}%`,
-                  backgroundColor: RING_COLORS.protein,
-                }}
-              />
-              <div
-                style={{
-                  width: `${(fatKcal / totalMacroKcal) * 100}%`,
-                  backgroundColor: RING_COLORS.fat,
-                }}
-              />
-              <div
-                style={{
-                  width: `${(carbsKcal / totalMacroKcal) * 100}%`,
-                  backgroundColor: RING_COLORS.carbs,
-                }}
-              />
+              {macroCards.map((card) => (
+                <div
+                  key={card.key}
+                  className="rounded-xl bg-muted/50 px-2.5 py-2 text-center"
+                >
+                  <div className="flex items-center justify-center gap-1">
+                    <span
+                      className="inline-flex h-4 w-4 items-center justify-center rounded-full text-[9px] font-bold text-white"
+                      style={{ backgroundColor: card.color }}
+                      aria-hidden
+                    >
+                      {card.letter}
+                    </span>
+                    <span className="text-[11px] text-muted-foreground">
+                      {card.label}
+                    </span>
+                  </div>
+                  <p className="mt-1 text-sm font-semibold tabular-nums">
+                    {Math.round(card.value)} г
+                  </p>
+                </div>
+              ))}
+            </div>
+          </div>
+
+          {typeof meal.healthiness === 'number' ? (
+            <div className="space-y-1.5 rounded-2xl border border-border/60 bg-card p-3.5">
+              <div className="flex items-center gap-2">
+                <Heart className="h-4 w-4 text-primary" aria-hidden />
+                <span className="text-sm font-medium">
+                  Полезность {Math.round(meal.healthiness)}/10
+                </span>
+              </div>
+              {meal.healthinessReason ? (
+                <p className="text-xs leading-relaxed text-muted-foreground">
+                  {meal.healthinessReason}
+                </p>
+              ) : null}
             </div>
           ) : null}
 
-          <div
-            className={`grid gap-2 ${
-              macroCards.length === 4 ? 'grid-cols-4' : 'grid-cols-3'
-            }`}
-          >
-            {macroCards.map((card) => (
-              <div
-                key={card.key}
-                className="rounded-xl bg-muted/50 px-2.5 py-2 text-center"
-              >
-                <div className="flex items-center justify-center gap-1">
-                  <span
-                    className="inline-flex h-4 w-4 items-center justify-center rounded-full text-[9px] font-bold text-white"
-                    style={{ backgroundColor: card.color }}
-                    aria-hidden
+          {meal.items && meal.items.length > 0 ? (
+            <div className="space-y-2">
+              <h3 className="text-sm font-medium">Состав</h3>
+              <ul className="space-y-1.5">
+                {meal.items.map((item, idx) => (
+                  <li
+                    key={`${item.name}-${idx}`}
+                    className="flex items-center justify-between gap-3 rounded-xl border border-border/50 bg-card px-3 py-2 text-xs"
                   >
-                    {card.letter}
-                  </span>
-                  <span className="text-[11px] text-muted-foreground">
-                    {card.label}
-                  </span>
-                </div>
-                <p className="mt-1 text-sm font-semibold tabular-nums">
-                  {Math.round(card.value)} г
-                </p>
-              </div>
-            ))}
-          </div>
+                    <div className="min-w-0 flex-1">
+                      <p className="truncate font-medium text-foreground">
+                        {item.name}
+                      </p>
+                      <p className="mt-0.5 text-muted-foreground tabular-nums">
+                        {Math.round(item.grams)} г · Б {Math.round(item.protein)} · Ж{' '}
+                        {Math.round(item.fat)} · У {Math.round(item.carbs)}
+                      </p>
+                    </div>
+                    <span className="shrink-0 font-semibold tabular-nums text-foreground">
+                      {Math.round(item.calories)} ккал
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          ) : null}
+
+          {micronutrients ? (
+            <MicronutrientsBadges micronutrients={micronutrients} />
+          ) : null}
         </div>
 
-        {typeof meal.healthiness === 'number' ? (
-          <div className="space-y-1.5 rounded-2xl border border-border/60 bg-card p-3.5">
-            <div className="flex items-center gap-2">
-              <Heart className="h-4 w-4 text-primary" aria-hidden />
-              <span className="text-sm font-medium">
-                Полезность {Math.round(meal.healthiness)}/10
-              </span>
-            </div>
-            {meal.healthinessReason ? (
-              <p className="text-xs leading-relaxed text-muted-foreground">
-                {meal.healthinessReason}
-              </p>
-            ) : null}
-          </div>
-        ) : null}
-
-        {meal.items && meal.items.length > 0 ? (
-          <div className="space-y-2">
-            <h3 className="text-sm font-medium">Состав</h3>
-            <ul className="space-y-1.5">
-              {meal.items.map((item, idx) => (
-                <li
-                  key={`${item.name}-${idx}`}
-                  className="flex items-center justify-between gap-3 rounded-xl border border-border/50 bg-card px-3 py-2 text-xs"
-                >
-                  <div className="min-w-0 flex-1">
-                    <p className="truncate font-medium text-foreground">
-                      {item.name}
-                    </p>
-                    <p className="mt-0.5 text-muted-foreground tabular-nums">
-                      {Math.round(item.grams)} г · Б {Math.round(item.protein)} · Ж{' '}
-                      {Math.round(item.fat)} · У {Math.round(item.carbs)}
-                    </p>
-                  </div>
-                  <span className="shrink-0 font-semibold tabular-nums text-foreground">
-                    {Math.round(item.calories)} ккал
-                  </span>
-                </li>
-              ))}
-            </ul>
-          </div>
-        ) : null}
-
-        {micronutrients ? (
-          <MicronutrientsBadges micronutrients={micronutrients} />
-        ) : null}
-
-        <div className="flex items-center gap-2 pt-1">
+        <div className="flex shrink-0 items-center gap-2 border-t border-border/60 bg-background px-1 pt-3">
           <Button
             type="button"
             className="flex-1"
