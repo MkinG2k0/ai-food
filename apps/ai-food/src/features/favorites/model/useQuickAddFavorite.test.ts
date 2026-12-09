@@ -10,6 +10,7 @@ vi.mock('@capacitor/preferences', () => ({
   },
 }));
 
+import { isSameDay } from '@/shared/lib';
 import { useDiaryStore } from '@/entities/meal';
 import { useFavoritesStore } from './useFavoritesStore';
 import { useQuickAddFavorite } from './useQuickAddFavorite';
@@ -98,6 +99,8 @@ describe('useQuickAddFavorite', () => {
     expect(meal.items[0].name).toBe('Овсяные хлопья');
     expect(meal.items[0].calories).toBe(150);
     expect(meal.items[1].fiber).toBe(0);
-    expect(meal.timestamp.startsWith('2026-07-10')).toBe(true);
+    expect(isSameDay(new Date(meal.timestamp), useDiaryStore.getState().selectedDate)).toBe(
+      true,
+    );
   });
 });

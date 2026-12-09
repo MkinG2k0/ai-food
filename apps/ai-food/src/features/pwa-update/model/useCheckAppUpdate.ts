@@ -1,14 +1,25 @@
-import { useCallback, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { toast } from 'sonner';
 import {
   applyAppUpdate,
   checkForAppUpdate,
 } from '../model/pwaUpdate';
 
+const APPLY_RECOVERY_TIMEOUT_MS = 3_000;
+
 export function useCheckAppUpdate() {
   const [checking, setChecking] = useState(false);
   const [updateSheetOpen, setUpdateSheetOpen] = useState(false);
   const [applying, setApplying] = useState(false);
+  const recoveryTimerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (recoveryTimerRef.current !== null) {
+        window.clearTimeout(recoveryTimerRef.current);
+      }
+    };
+  }, []);
 
   const checkForUpdate = useCallback(async () => {
     if (checking || applying) return;
@@ -40,6 +51,16 @@ export function useCheckAppUpdate() {
     setApplying(true);
     try {
       await applyAppUpdate();
+      if (recoveryTimerRef.current !== null) {
+        window.clearTimeout(recoveryTimerRef.current);
+      }
+      recoveryTimerRef.current = window.setTimeout(() => {
+        recoveryTimerRef.current = null;
+        setApplying(false);
+        toast.error(
+          'Не удалось обновить. Попробуйте обновить страницу вручную.',
+        );
+      }, APPLY_RECOVERY_TIMEOUT_MS);
     } catch {
       setApplying(false);
       toast.error('Не удалось обновить. Попробуйте обновить страницу вручную.');

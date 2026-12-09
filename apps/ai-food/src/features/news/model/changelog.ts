@@ -3,15 +3,38 @@ export interface NewsItem {
   text: string;
 }
 
+export type NewsActionId = 'share-photos-to-friends';
+
+export interface NewsReleaseAction {
+  id: NewsActionId;
+  label: string;
+}
+
 export interface NewsRelease {
   date: string;
   title: string;
   emoji: string;
   items: NewsItem[];
+  action?: NewsReleaseAction;
 }
 
 /** User-facing changelog; newest first. Update manually when shipping features. */
 export const NEWS_CHANGELOG: NewsRelease[] = [
+  {
+    date: '2026-12-10',
+    title: 'Фото для друзей',
+    emoji: '📸',
+    items: [
+      {
+        emoji: '🤝',
+        text: 'Друзья увидят фото ваших приёмов за последние 7 дней в сторис и в профиле, если открыть доступ. Выключить можно в настройках, раздел «Приватность».',
+      },
+    ],
+    action: {
+      id: 'share-photos-to-friends',
+      label: 'Дать доступ к фото друзьям',
+    },
+  },
   {
     date: '2026-12-09',
     title: 'КБЖУ, ингредиенты и фото',
@@ -34,6 +57,10 @@ export const NEWS_CHANGELOG: NewsRelease[] = [
         text: 'Редактирование фото у сохранённых блюд: можно добавлять новые снимки, менять или удалять существующие',
       },
       {
+        emoji: '🍽️',
+        text: 'Сторис друзей: над календарём и в разделе «Друзья» появилась лента блюд друзей за последние 24 часа — с фото (или иконкой типа еды, если фото скрыты), подробным КБЖУ по клику и возможностью отключить показ на главной в настройках',
+      },
+      {
         emoji: '🤝',
         text: 'Приём пищи друга можно скопировать к себе в дневник одним нажатием',
       },
@@ -51,7 +78,7 @@ export const NEWS_CHANGELOG: NewsRelease[] = [
       },
       {
         emoji: '🤖',
-        text: 'Android-сборка 1.0.20',
+        text: 'Android-сборка 1.0.21',
       },
     ],
   },

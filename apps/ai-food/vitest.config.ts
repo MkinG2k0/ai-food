@@ -59,6 +59,7 @@ export default defineConfig({
     alias: {
       '@': path.resolve(__dirname, './src'),
       '@ai-food/shared-types': path.resolve(__dirname, './src/shared/types/index.ts'),
+      'virtual:pwa-register': path.resolve(__dirname, './src/test/virtualPwaRegisterStub.ts'),
     },
   },
 });

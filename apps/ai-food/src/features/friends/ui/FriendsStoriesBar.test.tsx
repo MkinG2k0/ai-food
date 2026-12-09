@@ -105,6 +105,15 @@ describe('FriendsStoriesBar', () => {
     );
     expect(container.firstChild).toBeNull();
 
+    rerender(
+      <MemoryRouter>
+        <FriendsStoriesBar alwaysShow />
+      </MemoryRouter>,
+    );
+    expect(
+      screen.getByRole('region', { name: 'Истории друзей' }),
+    ).toBeInTheDocument();
+
     useSettingsStore.setState({ showFriendStories: true });
     mocks.stories = [];
     rerender(

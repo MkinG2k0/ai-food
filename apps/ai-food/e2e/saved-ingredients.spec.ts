@@ -31,8 +31,10 @@ test.describe('saved ingredients', () => {
       page.getByLabel('Граммовка всего блюда (масштабирует граммы и КБЖУ состава)'),
     ).toHaveValue('400');
 
-    // 3. Add saved ingredient again via "+ Сохранённый"
-    await page.getByRole('button', { name: '+ Сохранённый' }).click();
+    // 3. Add saved ingredient again via saved ingredients star button
+    await page
+      .getByRole('button', { name: 'Добавить сохранённый ингредиент' })
+      .click();
     await expect(
       page.getByRole('heading', { name: 'Добавить сохранённый' }),
     ).toBeVisible();

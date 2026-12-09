@@ -41,6 +41,8 @@ export {
   useRequestFriendMutation,
 } from './model/useFriendsQueries';
 export { FriendListRow } from './ui/FriendListRow';
+export { SharePhotosToFriendsButton } from './ui/SharePhotosToFriendsButton';
+export { useSharePhotosPromptStore } from './model/useSharePhotosPromptStore';
 export { FriendProfileMeals } from './ui/FriendProfileMeals';
 export { FriendProfileStatsCard } from './ui/FriendProfileStatsCard';
 export type { FriendProfileStatsCardProps } from './ui/FriendProfileStatsCard.types';

@@ -15,6 +15,10 @@ describe('NEWS_CHANGELOG', () => {
         expect(item.emoji.trim().length).toBeGreaterThan(0);
         expect(item.text.trim().length).toBeGreaterThan(0);
       }
+      if (release.action) {
+        expect(release.action.id).toBe('share-photos-to-friends');
+        expect(release.action.label.trim().length).toBeGreaterThan(0);
+      }
     }
   });
 

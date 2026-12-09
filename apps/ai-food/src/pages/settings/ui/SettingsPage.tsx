@@ -785,7 +785,7 @@ export function SettingsPage() {
                 </span>
                 <span className="block text-sm text-muted-foreground">
                   Лента историй друзей за последние 24 часа над календарём на
-                  главной и в разделе «Друзья».
+                  главной. В разделе «Друзья» сторис показываются всегда.
                 </span>
               </span>
             </label>

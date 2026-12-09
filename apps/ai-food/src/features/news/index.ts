@@ -4,8 +4,10 @@ export {
   getLatestNewsRelease,
   shouldDismissLatestNewsOnSuppress,
   shouldShowLatestNews,
+  type NewsActionId,
   type NewsItem,
   type NewsRelease,
+  type NewsReleaseAction,
 } from './model/changelog';
 export { useNewsSeenStore } from './model/useNewsSeenStore';
 export { useNewsSeenHydrated } from './model/useNewsSeenHydrated';

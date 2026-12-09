@@ -295,10 +295,13 @@ export function MealDetailPage() {
               <Button
                 type="button"
                 variant="outline"
-                size="sm"
+                size="icon"
+                className="h-9 w-9"
+                aria-label="Добавить сохранённый ингредиент"
+                title="Добавить сохранённый ингредиент"
                 onClick={() => setIngredientPicker({ mode: 'add' })}
               >
-                + Сохранённый
+                <Star className="h-4 w-4" aria-hidden="true" />
               </Button>
             </div>
             {meal.items.length === 0 ? (

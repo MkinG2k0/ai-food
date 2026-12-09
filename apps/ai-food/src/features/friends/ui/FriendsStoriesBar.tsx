@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react';
 import { useAuthStore } from '@/features/auth';
 import { useSettingsStore } from '@/features/settings';
+import { Skeleton } from '@/shared/ui';
 import type { FriendStoryGroup } from '../api/friendsApi';
 import {
   firstUnseenSlideIndex,
@@ -14,6 +15,8 @@ import { StoryAvatar } from './StoryAvatar';
 
 type FriendsStoriesBarProps = {
   className?: string;
+  /** Ignore the home-screen `showFriendStories` setting (used on FriendsPage). */
+  alwaysShow?: boolean;
 };
 
 type ViewerSession = {
@@ -22,12 +25,15 @@ type ViewerSession = {
   initialSlideIndex: number;
 };
 
-export function FriendsStoriesBar({ className }: FriendsStoriesBarProps) {
+export function FriendsStoriesBar({
+  className,
+  alwaysShow = false,
+}: FriendsStoriesBarProps) {
   const userToken = useAuthStore((s) => s.userToken);
   const showFriendStories = useSettingsStore((s) => s.showFriendStories);
   const loggedIn = Boolean(userToken);
-  const enabled = loggedIn && showFriendStories;
-  const { data: stories = [] } = useFriendStories(enabled);
+  const enabled = loggedIn && (alwaysShow || showFriendStories);
+  const { data: stories = [], isPending } = useFriendStories(enabled);
   const seenByMealId = useSeenStoriesStore((s) => s.seenByMealId);
   const [viewerSession, setViewerSession] = useState<ViewerSession | null>(
     null,
@@ -38,9 +44,13 @@ export function FriendsStoriesBar({ className }: FriendsStoriesBarProps) {
     [stories, seenByMealId],
   );
 
-  if (!enabled || orderedGroups.length === 0) {
-    return null;
+  if (!enabled) return null;
+
+  if (isPending && orderedGroups.length === 0) {
+    return <StoriesBarSkeleton className={className} />;
   }
+
+  if (orderedGroups.length === 0) return null;
 
   return (
     <>
@@ -105,5 +115,23 @@ export function FriendsStoriesBar({ className }: FriendsStoriesBarProps) {
         />
       ) : null}
     </>
+  );
+}
+
+function StoriesBarSkeleton({ className }: { className?: string }) {
+  return (
+    <div className={className} aria-busy="true" aria-label="Загрузка историй">
+      <div className="flex gap-3 overflow-hidden pb-1">
+        {Array.from({ length: 4 }, (_, index) => (
+          <div
+            key={index}
+            className="flex w-16 shrink-0 flex-col items-center gap-1.5"
+          >
+            <Skeleton className="h-[3.75rem] w-[3.75rem] rounded-full" />
+            <Skeleton className="h-2.5 w-12" />
+          </div>
+        ))}
+      </div>
+    </div>
   );
 }

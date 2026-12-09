@@ -1,5 +1,6 @@
 import { Badge } from '@/shared/ui';
 import { formatNewsDate, type NewsRelease } from '../model/changelog';
+import { NewsSharePhotosAction } from './NewsSharePhotosAction';
 
 export function NewsReleaseCard({
   release,
@@ -54,6 +55,7 @@ export function NewsReleaseCard({
           </li>
         ))}
       </ul>
+      {release.action ? <NewsSharePhotosAction action={release.action} /> : null}
     </article>
   );
 }
