@@ -50,11 +50,61 @@ test.describe('analyze photo', () => {
     ).toHaveCount(3, { timeout: 30_000 });
   });
 
-  test('scan: галерея без камеры возвращает на главную', async ({
+  test('галерея 1 фото с комментарием отправляет image и description одним запросом', async ({
+    onboardedPage: page,
+  }) => {
+    await uploadFromAddFoodGallery(page, [TEST_IMAGE_PATH], {
+      comment: 'куриная грудка 200 г без соуса',
+    });
+
+    await expect(
+      page.getByText('Куриный салат с рисом').first(),
+    ).toBeVisible({ timeout: 30_000 });
+
+    expect(getCapturedAnalyzeBodies()).toHaveLength(1);
+    const body = getCapturedAnalyzeBodies()[0] as {
+      description?: string;
+      images?: string[];
+      image?: string;
+    };
+    expect(body.description).toBe('куриная грудка 200 г без соуса');
+    expect(body.images?.length ?? (body.image ? 1 : 0)).toBe(1);
+  });
+
+  test('scan: галерея позволяет добавить комментарий и возвращает на главную', async ({
     onboardedPage: page,
   }) => {
     await page.goto('/scan');
     await page.getByLabel('Выбор из галереи').setInputFiles(TEST_IMAGE_PATH);
+    await expect(
+      page.getByRole('heading', { name: 'Фото + Описание' }),
+    ).toBeVisible();
+    await page
+      .getByPlaceholder(/Комментарий \(необязательно\)/)
+      .fill('рис с курицей на пару');
+    await page.getByRole('button', { name: 'Отправить' }).click();
+    await expect(page).toHaveURL('/', { timeout: 30_000 });
+    await expect(
+      page.getByText('Куриный салат с рисом').first(),
+    ).toBeVisible({ timeout: 30_000 });
+
+    const body = getCapturedAnalyzeBodies().at(-1) as {
+      description?: string;
+      images?: string[];
+    };
+    expect(body.description).toBe('рис с курицей на пару');
+    expect(body.images?.length).toBeGreaterThan(0);
+  });
+
+  test('scan: галерея без комментария отправляется сразу по кнопке Отправить', async ({
+    onboardedPage: page,
+  }) => {
+    await page.goto('/scan');
+    await page.getByLabel('Выбор из галереи').setInputFiles(TEST_IMAGE_PATH);
+    await expect(
+      page.getByRole('heading', { name: 'Фото + Описание' }),
+    ).toBeVisible();
+    await page.getByRole('button', { name: 'Отправить' }).click();
     await expect(page).toHaveURL('/', { timeout: 30_000 });
     await expect(
       page.getByText('Куриный салат с рисом').first(),

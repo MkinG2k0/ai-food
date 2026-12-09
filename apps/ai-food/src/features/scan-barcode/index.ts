@@ -12,8 +12,14 @@ export type {
   OffProductErrorCode,
 } from './api/fetchProductByBarcode';
 export { buildBarcodeMeal, scaleOffProductToItem } from './api/mapOffProductToMeal';
-export { useProductByBarcode } from './model/useProductByBarcode';
+export { useProductByBarcode, type BarcodeLookupProduct } from './model/useProductByBarcode';
 export { useSaveBarcodeMeal } from './model/useSaveBarcodeMeal';
+export {
+  useCustomBarcodesStore,
+  type CustomBarcodeProduct,
+  type CustomBarcodeInput,
+} from './model/useCustomBarcodesStore';
+export { CustomBarcodeForm, type CustomBarcodeFormProps } from './ui/CustomBarcodeForm';
 export {
   detectBarcodeInFile,
   detectBarcodeInVideo,

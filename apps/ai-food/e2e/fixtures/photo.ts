@@ -16,13 +16,10 @@ export const TEST_IMAGE_PATH = path.join(__dirname, 'assets', 'meal.jpg');
 
 
 export async function uploadFromAddFoodGallery(
-
   page: Page,
-
   files: string[],
-
+  options?: { comment?: string; comments?: string[] },
 ): Promise<void> {
-
   await page.getByLabel('Добавить еду').click();
 
   const input = page.getByLabel(
@@ -37,6 +34,28 @@ export async function uploadFromAddFoodGallery(
     })),
   );
 
+  if (files.length === 1 && options?.comment) {
+    await page
+      .getByPlaceholder(/Комментарий к блюду/)
+      .fill(options.comment);
+  } else if (files.length > 1 && options?.comments) {
+    for (let i = 0; i < options.comments.length; i += 1) {
+      const text = options.comments[i];
+      if (!text) continue;
+      if (i > 0) {
+        await page
+          .getByRole('button', { name: `Выбрать фото ${i + 1}` })
+          .click();
+      }
+      await page
+        .getByPlaceholder(new RegExp(`Комментарий к фото №${i + 1}`))
+        .fill(text);
+    }
+  }
+
+  const submitLabel =
+    files.length > 1 ? `Отправить (${files.length})` : 'Отправить';
+  await page.getByRole('button', { name: submitLabel, exact: true }).click();
 }
 
 

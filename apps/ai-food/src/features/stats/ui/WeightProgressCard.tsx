@@ -5,6 +5,7 @@ import { Button } from '@/shared/ui';
 import {
   latestWeightKg,
   useWeightStore,
+  type WeightEntry,
 } from '../model/useWeightStore';
 import {
   addLocalDays,
@@ -42,7 +43,7 @@ function alignProfileWeightToLog() {
   );
   if (nextKg == null || !Number.isFinite(nextKg)) return;
   useProfileStore.getState().updateProfile({ ...profile, weight: nextKg });
-  syncNutritionProfileToServer();
+  syncNutritionProfileToServer({ silent: true });
 }
 
 interface WeightProgressCardProps {
@@ -72,11 +73,13 @@ export function WeightProgressCard({
   const entries = useWeightStore((s) => s.entries);
   const goalKg = useWeightStore((s) => s.goalKg);
   const addEntry = useWeightStore((s) => s.addEntry);
+  const updateEntry = useWeightStore((s) => s.updateEntry);
   const recordPendingDelete = useWeightStore((s) => s.recordPendingDelete);
   const setGoalKg = useWeightStore((s) => s.setGoalKg);
   const ensureGoalKg = useWeightStore((s) => s.ensureGoalKg);
   const seedFromOnboarding = useWeightStore((s) => s.seedFromOnboarding);
   const [logOpen, setLogOpen] = useState(false);
+  const [editingEntry, setEditingEntry] = useState<WeightEntry | null>(null);
   const [goalOpen, setGoalOpen] = useState(false);
   const [selectedEntryId, setSelectedEntryId] = useState<string | null>(null);
   const healedPlanStartKey = useRef<string | null>(null);
@@ -357,17 +360,28 @@ export function WeightProgressCard({
             clampViewEndYmd(next, range.startYmd, range.endYmd),
           );
         }}
+        selectedPointId={selectedEntryId}
         onPointSelect={(point) => {
           if (point.id) setSelectedEntryId(point.id);
         }}
       />
 
       <LogWeightSheet
-        open={logOpen}
-        onClose={() => setLogOpen(false)}
-        initialKg={currentKg}
+        open={logOpen || editingEntry != null}
+        mode={editingEntry ? 'edit' : 'create'}
+        initialKg={editingEntry ? editingEntry.kg : currentKg}
+        initialDate={editingEntry?.date}
+        onClose={() => {
+          setLogOpen(false);
+          setEditingEntry(null);
+        }}
         onSave={(kg, date) => {
-          addEntry(kg, date);
+          if (editingEntry) {
+            updateEntry(editingEntry.id, kg, date);
+            setEditingEntry(null);
+          } else {
+            addEntry(kg, date);
+          }
           alignProfileWeightToLog();
           queueWeightSync({ mode: 'full' });
         }}
@@ -377,6 +391,10 @@ export function WeightProgressCard({
         open={selectedEntryId != null}
         onClose={() => setSelectedEntryId(null)}
         entry={selectedEntry}
+        onEdit={(entry) => {
+          setSelectedEntryId(null);
+          setEditingEntry(entry);
+        }}
         onDelete={(id) => {
           recordPendingDelete(id);
           alignProfileWeightToLog();

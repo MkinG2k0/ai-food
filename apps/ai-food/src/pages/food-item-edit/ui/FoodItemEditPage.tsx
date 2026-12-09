@@ -1,12 +1,13 @@
 import { useEffect, useRef, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
-import { Trash2 } from 'lucide-react';
+import { ArrowLeftRight, Star, Trash2 } from 'lucide-react';
 import { toast } from 'sonner';
 import {
   formatItemGrams,
   nutrientsFromPer100,
   nutrientsPer100FromPortion,
   parseNutrientInput,
+  recalculateNutrientsOnEdit,
   resolveItemGrams,
   sanitizeGrams,
   useDiaryStore,
@@ -17,7 +18,13 @@ import {
   useConfirmDeleteMealItem,
   DeleteItemConfirmSheet,
 } from '@/features/edit-meal';
-import { useSyncMealOnLeave } from '@/features/diary-sync';
+import { queueDiarySync, useSyncMealOnLeave } from '@/features/diary-sync';
+import {
+  SavedIngredientsPickerSheet,
+  savedIngredientToFoodItem,
+  useSavedIngredientsStore,
+  type SavedIngredient,
+} from '@/features/saved-ingredients';
 import { Button, SubpageShell } from '@/shared/ui';
 import { cn } from '@/shared/lib';
 
@@ -89,11 +96,22 @@ export function FoodItemEditPage() {
   useSyncMealOnLeave(mealId ?? '');
   const meals = useDiaryStore((s) => s.meals);
   const updateMealItem = useDiaryStore((s) => s.updateMealItem);
+  const replaceMealItem = useDiaryStore((s) => s.replaceMealItem);
   const meal = meals.find((m) => m.id === mealId);
   const item = meal?.items.find((i) => i.id === itemId);
+  const toggleSaveItem = useSavedIngredientsStore((s) => s.toggleSaveItem);
+  const isItemSaved = useSavedIngredientsStore((s) =>
+    item ? s.isItemSaved(item.name) : false,
+  );
+  const [replaceSheetOpen, setReplaceSheetOpen] = useState(false);
   const [nutrientMode, setNutrientMode] = useState<NutrientMode>('portion');
   /** Local draft while typing grams — avoid rescale on every keystroke. */
   const [gramsDraft, setGramsDraft] = useState<string | null>(null);
+  /** Local draft while typing a KBJU field — avoid rescaling on intermediate keystrokes. */
+  const [nutrientDraft, setNutrientDraft] = useState<{
+    field: NutrientKey;
+    value: string;
+  } | null>(null);
   /**
    * Sticky KBJU density (per 100 g). Seeded on open / nutrient edits only —
    * never recomputed after gram rescales (integer rounding at 1g would wipe it).
@@ -130,6 +148,7 @@ export function FoodItemEditPage() {
   // Seed density once when opening an ingredient.
   useEffect(() => {
     setGramsDraft(null);
+    setNutrientDraft(null);
     if (!itemId || !mealId) {
       rememberDensity(null);
       return;
@@ -155,14 +174,15 @@ export function FoodItemEditPage() {
 
   function patchNumber(field: NutrientKey, raw: string) {
     const value = parseNutrientInput(raw);
-    const next = {
-      calories: field === 'calories' ? value : item!.calories,
-      protein: field === 'protein' ? value : item!.protein,
-      carbs: field === 'carbs' ? value : item!.carbs,
-      fat: field === 'fat' ? value : item!.fat,
-      fiber: field === 'fiber' ? value : (item!.fiber ?? 0),
+    const current: PortionNutrients = {
+      calories: item!.calories,
+      protein: item!.protein,
+      carbs: item!.carbs,
+      fat: item!.fat,
+      fiber: item!.fiber ?? 0,
     };
-    updateMealItem(mealId!, itemId!, { [field]: value });
+    const next = recalculateNutrientsOnEdit(current, field, value);
+    updateMealItem(mealId!, itemId!, next);
     const g = resolveItemGrams(item!);
     if (g > 0) {
       rememberDensity(densityFromItem({ ...item!, ...next, grams: g }));
@@ -171,15 +191,26 @@ export function FoodItemEditPage() {
 
   function patchPer100(field: NutrientKey, raw: string) {
     const base = densityRef.current ?? ZERO_DENSITY;
-    const nextPer100: PortionNutrients = {
-      ...base,
-      [field]: parseNutrientInput(raw),
-    };
+    const nextPer100 = recalculateNutrientsOnEdit(
+      base,
+      field,
+      parseNutrientInput(raw),
+    );
     rememberDensity(nextPer100);
     const g = resolveItemGrams(item!);
     if (g > 0) {
       updateMealItem(mealId!, itemId!, nutrientsFromPer100(nextPer100, g));
     }
+  }
+
+  function commitNutrientDraft(isPer100: boolean) {
+    if (!nutrientDraft) return;
+    if (isPer100) {
+      patchPer100(nutrientDraft.field, nutrientDraft.value);
+    } else {
+      patchNumber(nutrientDraft.field, nutrientDraft.value);
+    }
+    setNutrientDraft(null);
   }
 
   function applyGrams(raw: string) {
@@ -221,12 +252,52 @@ export function FoodItemEditPage() {
     navigate(-1);
   }
 
+  function handleToggleSaved() {
+    if (!item) return;
+    const res = toggleSaveItem(item);
+    if (res === 'added') {
+      toast.success('Ингредиент сохранён');
+    } else if (res === 'removed') {
+      toast.success('Убрано из сохранённых');
+    } else {
+      toast.error('Достигнут лимит сохранённых ингредиентов (100)');
+    }
+  }
+
+  function handleReplaceWithSaved(saved: SavedIngredient) {
+    if (!mealId || !itemId) return;
+    replaceMealItem(mealId, itemId, savedIngredientToFoodItem(saved));
+    queueDiarySync({ mode: 'upsert', mealIds: [mealId] });
+    rememberDensity(saved.per100g);
+    setGramsDraft(null);
+    toast.success('Ингредиент заменён');
+  }
+
   return (
     <>
       <SubpageShell
         title="Ингредиент"
         onBack={handleBack}
         mainClassName="space-y-4"
+        actions={
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon"
+            onClick={handleToggleSaved}
+            aria-label={
+              isItemSaved ? 'Убрать из сохранённых' : 'Сохранить ингредиент'
+            }
+          >
+            <Star
+              className={
+                isItemSaved
+                  ? 'h-5 w-5 fill-current text-amber-500'
+                  : 'h-5 w-5 text-muted-foreground'
+              }
+            />
+          </Button>
+        }
       >
         <div className="space-y-2">
           <p className="text-base font-semibold text-foreground">{item.name}</p>
@@ -262,7 +333,10 @@ export function FoodItemEditPage() {
                   ? 'bg-background text-foreground shadow-sm'
                   : 'text-muted-foreground hover:text-foreground',
               )}
-              onClick={() => setNutrientMode('per100')}
+              onClick={() => {
+                setNutrientDraft(null);
+                setNutrientMode('per100');
+              }}
             >
               На 100 г
             </button>
@@ -276,7 +350,10 @@ export function FoodItemEditPage() {
                   ? 'bg-background text-foreground shadow-sm'
                   : 'text-muted-foreground hover:text-foreground',
               )}
-              onClick={() => setNutrientMode('portion')}
+              onClick={() => {
+                setNutrientDraft(null);
+                setNutrientMode('portion');
+              }}
             >
               На порцию
             </button>
@@ -312,18 +389,50 @@ export function FoodItemEditPage() {
                         : macro.ariaLabel
                     }
                     className={cn(inputClassName, 'text-center tabular-nums')}
-                    value={formatItemGrams(value)}
-                    onChange={(e) =>
-                      isPer100
-                        ? patchPer100(macro.field, e.target.value)
-                        : patchNumber(macro.field, e.target.value)
+                    value={
+                      nutrientDraft?.field === macro.field
+                        ? nutrientDraft.value
+                        : formatItemGrams(value)
                     }
+                    onFocus={() =>
+                      setNutrientDraft({
+                        field: macro.field,
+                        value: formatItemGrams(value),
+                      })
+                    }
+                    onChange={(e) => {
+                      const raw = e.target.value;
+                      if (nutrientDraft?.field === macro.field) {
+                        setNutrientDraft({ field: macro.field, value: raw });
+                      } else if (isPer100) {
+                        patchPer100(macro.field, raw);
+                      } else {
+                        patchNumber(macro.field, raw);
+                      }
+                    }}
+                    onBlur={() => commitNutrientDraft(isPer100)}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter') {
+                        e.preventDefault();
+                        (e.target as HTMLInputElement).blur();
+                      }
+                    }}
                   />
                 </label>
               );
             })}
           </div>
         </section>
+
+        <Button
+          type="button"
+          variant="outline"
+          className="w-full"
+          onClick={() => setReplaceSheetOpen(true)}
+        >
+          <ArrowLeftRight className="h-4 w-4 mr-2" />
+          Заменить на сохранённый
+        </Button>
 
         <Button
           variant="destructive"
@@ -334,6 +443,13 @@ export function FoodItemEditPage() {
           Удалить ингредиент
         </Button>
       </SubpageShell>
+
+      <SavedIngredientsPickerSheet
+        open={replaceSheetOpen}
+        mode="replace"
+        onClose={() => setReplaceSheetOpen(false)}
+        onSelect={handleReplaceWithSaved}
+      />
 
       <DeleteItemConfirmSheet
         open={isItemDeleteOpen}

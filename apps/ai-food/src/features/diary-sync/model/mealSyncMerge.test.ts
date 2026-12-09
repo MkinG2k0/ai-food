@@ -133,6 +133,23 @@ describe('buildSyncPayload', () => {
     expect(body.deletes).toEqual([]);
   });
 
+  it('upserts with cleared photos omit imageUri and imageUris', () => {
+    const meals = [
+      meal('a', '2026-08-13T12:00:00.000Z', {
+        imageUri: undefined,
+        imageUris: undefined,
+      }),
+    ];
+    const body = buildSyncPayload({
+      mode: 'upsert',
+      meals,
+      pendingDeletes: [],
+      mealIds: ['a'],
+    });
+    expect(body.upserts[0]?.imageUri).toBeUndefined();
+    expect(body.upserts[0]?.imageUris).toBeUndefined();
+  });
+
   it('deletes list pending delete ids with clocks', () => {
     const body = buildSyncPayload({
       mode: 'delete',

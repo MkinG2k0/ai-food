@@ -82,4 +82,32 @@ describe('syncNutritionProfileToServer', () => {
     await Promise.resolve();
     expect(toastError).toHaveBeenCalledWith('offline');
   });
+
+  it('suppresses toast when silent is true', async () => {
+    putNutritionProfile.mockRejectedValue(new Error('Invalid nutrition profile.'));
+    syncNutritionProfileToServer({ silent: true });
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(toastError).not.toHaveBeenCalled();
+  });
+
+  it('normalizes legacy profile fields before PUT', async () => {
+    useProfileStore.setState({
+      profile: {
+        ...profile,
+        targetWeightDate: '',
+        planStartDate: 'invalid',
+      },
+      targets,
+      micronutrientTargets: null,
+      suppressRemoteRestore: false,
+    });
+    syncNutritionProfileToServer();
+    await Promise.resolve();
+    const sent = putNutritionProfile.mock.calls[0]?.[0] as {
+      profile: { targetWeightDate: string; planStartDate?: string };
+    };
+    expect(sent.profile.targetWeightDate).toMatch(/^\d{4}-\d{2}-\d{2}$/);
+    expect(sent.profile.planStartDate).toBeUndefined();
+  });
 });

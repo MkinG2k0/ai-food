@@ -482,6 +482,45 @@ export async function mockAiGateway(page: Page): Promise<void> {
 
     }
 
+    if (url.includes('/auth/profile') && method === 'PUT') {
+      const token = userTokenFrom(route);
+      if (!token || token !== E2E_DEMO_TOKEN) {
+        await json(route, 401, { error: 'unauthorized' });
+        return;
+      }
+      const raw = route.request().postDataJSON() as {
+        profile?: Record<string, unknown>;
+        targets?: Record<string, unknown>;
+      } | null;
+      const p = raw?.profile;
+      const t = raw?.targets;
+      const valid =
+        p &&
+        t &&
+        typeof p.targetWeightDate === 'string' &&
+        p.targetWeightDate.length > 0 &&
+        typeof p.targetWeight === 'number' &&
+        p.targetWeight > 0 &&
+        typeof p.dietType === 'string' &&
+        p.planStartDate !== null &&
+        p.planStartWeight !== null &&
+        typeof t.kcal === 'number' &&
+        t.kcal > 0;
+      if (!valid) {
+        await json(route, 400, {
+          code: 'VALIDATION_ERROR',
+          message: 'Invalid nutrition profile.',
+          status: 400,
+        });
+        return;
+      }
+      await json(route, 200, {
+        ...DEMO_GATEWAY_USER,
+        nutritionProfile: raw,
+      });
+      return;
+    }
+
 
 
     if (url.includes('/user/friends/requests') && method === 'GET') {

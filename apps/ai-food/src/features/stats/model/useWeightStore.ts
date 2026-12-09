@@ -19,6 +19,7 @@ interface WeightState {
   /** Target weight in kg; null until seeded from profile */
   goalKg: number | null;
   addEntry: (kg: number, date?: Date) => void;
+  updateEntry: (id: string, kg: number, date: Date) => void;
   /** Record tombstone clock then remove locally (confirm-delete). */
   recordPendingDelete: (id: string, clientUpdatedAt?: string) => void;
   setGoalKg: (kg: number) => void;
@@ -58,12 +59,56 @@ export const useWeightStore = create<WeightState>()(
         const clientUpdatedAt = nowClock();
 
         set((state) => {
+          const replaced = state.entries.filter((e) => e.date === dayKey);
+          const nextDeletes = [...state.pendingDeletes];
+          for (const old of replaced) {
+            if (!nextDeletes.some((d) => d.id === old.id)) {
+              nextDeletes.push({ id: old.id, clientUpdatedAt });
+            } else {
+              const idx = nextDeletes.findIndex((d) => d.id === old.id);
+              nextDeletes[idx] = { id: old.id, clientUpdatedAt };
+            }
+          }
           const withoutSameDay = state.entries.filter((e) => e.date !== dayKey);
           const next = [
             ...withoutSameDay,
             { id, date: dayKey, kg: value, clientUpdatedAt },
           ].sort((a, b) => a.date.localeCompare(b.date));
-          return { entries: next };
+          return { entries: next, pendingDeletes: nextDeletes };
+        });
+      },
+      updateEntry: (id, kg, date) => {
+        const dayKey = toLocalDateKey(date);
+        const value = clampKg(kg);
+        const clientUpdatedAt = nowClock();
+
+        set((state) => {
+          const target = state.entries.find((e) => e.id === id);
+          if (!target) return state;
+
+          const colliding = state.entries.filter(
+            (e) => e.id !== id && e.date === dayKey,
+          );
+          const nextDeletes = [...state.pendingDeletes];
+          for (const old of colliding) {
+            const idx = nextDeletes.findIndex((d) => d.id === old.id);
+            if (idx === -1) {
+              nextDeletes.push({ id: old.id, clientUpdatedAt });
+            } else {
+              nextDeletes[idx] = { id: old.id, clientUpdatedAt };
+            }
+          }
+
+          const next = state.entries
+            .filter((e) => e.id === id || e.date !== dayKey)
+            .map((e) =>
+              e.id === id
+                ? { ...e, date: dayKey, kg: value, clientUpdatedAt }
+                : e,
+            )
+            .sort((a, b) => a.date.localeCompare(b.date));
+
+          return { entries: next, pendingDeletes: nextDeletes };
         });
       },
       recordPendingDelete: (id, clientUpdatedAt) =>

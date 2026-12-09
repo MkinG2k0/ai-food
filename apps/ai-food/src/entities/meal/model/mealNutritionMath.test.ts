@@ -1,8 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import {
+  caloriesFromMacros,
   nutrientsFromPer100,
   nutrientsPer100FromPortion,
   parseNutrientInput,
+  recalculateNutrientsOnEdit,
   sanitizeNutrient,
   scaleItemsNutrient,
   scalePortionNutrientsByGrams,
@@ -187,5 +189,79 @@ describe('per-100 round-trip', () => {
         0.2,
       );
     }
+  });
+});
+
+describe('recalculateNutrientsOnEdit', () => {
+  it('recalculates calories when editing protein, carbs, or fat', () => {
+    const base = { calories: 165, protein: 10, carbs: 20, fat: 5, fiber: 3 };
+    expect(caloriesFromMacros(base)).toBe(165);
+
+    expect(recalculateNutrientsOnEdit(base, 'protein', 15)).toEqual({
+      calories: 185,
+      protein: 15,
+      carbs: 20,
+      fat: 5,
+      fiber: 3,
+    });
+    expect(recalculateNutrientsOnEdit(base, 'fat', 10)).toEqual({
+      calories: 210,
+      protein: 10,
+      carbs: 20,
+      fat: 10,
+      fiber: 3,
+    });
+  });
+
+  it('scales macros proportionally when editing calories', () => {
+    const base = { calories: 400, protein: 32, carbs: 4, fat: 28, fiber: 2 };
+    expect(recalculateNutrientsOnEdit(base, 'calories', 200)).toEqual({
+      calories: 200,
+      protein: 16,
+      carbs: 2,
+      fat: 14,
+      fiber: 1,
+    });
+  });
+
+  it('keeps macros at 0 when editing calories with no existing macros', () => {
+    const base = { calories: 0, protein: 0, carbs: 0, fat: 0, fiber: 0 };
+    expect(recalculateNutrientsOnEdit(base, 'calories', 250)).toEqual({
+      calories: 250,
+      protein: 0,
+      carbs: 0,
+      fat: 0,
+      fiber: 0,
+    });
+  });
+
+  it('keeps manually entered calories when filling first macro from zero', () => {
+    const base = { calories: 500, protein: 0, carbs: 0, fat: 0, fiber: 0 };
+    expect(recalculateNutrientsOnEdit(base, 'protein', 5)).toEqual({
+      calories: 500,
+      protein: 5,
+      carbs: 0,
+      fat: 0,
+      fiber: 0,
+    });
+    // Still updates calories if macros exceed the entered calories
+    expect(recalculateNutrientsOnEdit(base, 'fat', 60)).toEqual({
+      calories: 540,
+      protein: 0,
+      carbs: 0,
+      fat: 60,
+      fiber: 0,
+    });
+  });
+
+  it('keeps calories unchanged when editing fiber', () => {
+    const base = { calories: 200, protein: 10, carbs: 20, fat: 8, fiber: 2 };
+    expect(recalculateNutrientsOnEdit(base, 'fiber', 6)).toEqual({
+      calories: 200,
+      protein: 10,
+      carbs: 20,
+      fat: 8,
+      fiber: 6,
+    });
   });
 });

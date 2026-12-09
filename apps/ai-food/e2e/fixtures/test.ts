@@ -23,6 +23,8 @@ async function seedLocalStorage(
   entries: Record<string, string>,
 ): Promise<void> {
   await page.addInitScript((data: Record<string, string>) => {
+    if (window.sessionStorage.getItem('__e2e_seeded') === '1') return;
+    window.sessionStorage.setItem('__e2e_seeded', '1');
     for (const [key, value] of Object.entries(data)) {
       window.localStorage.setItem(key, value);
     }

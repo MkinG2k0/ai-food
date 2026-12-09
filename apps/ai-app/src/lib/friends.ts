@@ -29,6 +29,16 @@ export type FriendRequestItem = {
   createdAt: string;
 };
 
+export type FriendProfileMealItem = {
+  name: string;
+  calories: number;
+  protein: number;
+  carbs: number;
+  fat: number;
+  fiber: number;
+  grams: number;
+};
+
 export type FriendProfileMeal = {
   id: string;
   timestamp: string;
@@ -38,6 +48,11 @@ export type FriendProfileMeal = {
   fat: number;
   carbs: number;
   photoIds?: string[];
+  items?: FriendProfileMealItem[];
+  portions?: number;
+  totalGrams?: number;
+  foodType?: string;
+  micronutrients?: unknown;
 };
 
 export type FriendProfile = {
@@ -60,10 +75,43 @@ export type FriendProfile = {
 };
 
 type MealItem = {
-  protein?: number;
-  fat?: number;
-  carbs?: number;
+  name?: unknown;
+  calories?: unknown;
+  protein?: unknown;
+  fat?: unknown;
+  carbs?: unknown;
+  fiber?: unknown;
+  grams?: unknown;
 };
+
+function finiteNonNeg(value: unknown, fallback = 0): number {
+  return typeof value === 'number' && Number.isFinite(value) && value >= 0
+    ? value
+    : fallback;
+}
+
+export function parseFriendMealItems(raw: unknown): FriendProfileMealItem[] {
+  if (!Array.isArray(raw)) return [];
+  const out: FriendProfileMealItem[] = [];
+  for (const entry of raw) {
+    if (!entry || typeof entry !== 'object') continue;
+    const item = entry as MealItem;
+    const rawName =
+      typeof item.name === 'string' && item.name.trim().length > 0
+        ? item.name.trim()
+        : 'Ингредиент';
+    out.push({
+      name: rawName,
+      calories: finiteNonNeg(item.calories, 0),
+      protein: finiteNonNeg(item.protein, 0),
+      carbs: finiteNonNeg(item.carbs, 0),
+      fat: finiteNonNeg(item.fat, 0),
+      fiber: finiteNonNeg(item.fiber, 0),
+      grams: finiteNonNeg(item.grams, 100),
+    });
+  }
+  return out;
+}
 
 export function displayName(user: {
   firstName: string | null;
@@ -124,13 +172,13 @@ export function sumMealMacros(items: unknown): {
   if (!Array.isArray(items)) {
     return { protein: 0, fat: 0, carbs: 0 };
   }
-  return items.reduce(
+  return items.reduce<{ protein: number; fat: number; carbs: number }>(
     (acc, raw) => {
       const item = raw as MealItem;
       return {
-        protein: acc.protein + (item.protein ?? 0),
-        fat: acc.fat + (item.fat ?? 0),
-        carbs: acc.carbs + (item.carbs ?? 0),
+        protein: acc.protein + finiteNonNeg(item.protein, 0),
+        fat: acc.fat + finiteNonNeg(item.fat, 0),
+        carbs: acc.carbs + finiteNonNeg(item.carbs, 0),
       };
     },
     { protein: 0, fat: 0, carbs: 0 },
@@ -311,6 +359,10 @@ export async function buildFriendProfile(
         name: true,
         items: true,
         totalCalories: true,
+        portions: true,
+        totalGrams: true,
+        foodType: true,
+        micronutrients: true,
         imageUri: true,
         imageUris: true,
       },
@@ -366,6 +418,7 @@ export async function buildFriendProfile(
     sharePhotosToFriends: sharePhotos,
     meals: meals.map((meal) => {
       const macros = sumMealMacros(meal.items);
+      const parsedItems = parseFriendMealItems(meal.items);
       const photoIds = sharePhotos
         ? (candidatePhotoIdsByMeal.get(meal.id) ?? []).filter((id) =>
             existingPhotoIds.has(id),
@@ -380,6 +433,17 @@ export async function buildFriendProfile(
         fat: macros.fat,
         carbs: macros.carbs,
         ...(photoIds.length > 0 ? { photoIds } : {}),
+        ...(parsedItems.length > 0 ? { items: parsedItems } : {}),
+        ...(typeof meal.portions === 'number' ? { portions: meal.portions } : {}),
+        ...(typeof meal.totalGrams === 'number'
+          ? { totalGrams: meal.totalGrams }
+          : {}),
+        ...(typeof meal.foodType === 'string' && meal.foodType.length > 0
+          ? { foodType: meal.foodType }
+          : {}),
+        ...(meal.micronutrients != null
+          ? { micronutrients: meal.micronutrients }
+          : {}),
       };
     }),
   };

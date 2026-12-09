@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { Minus, Pencil, Plus } from 'lucide-react';
+import { Check, Minus, Pencil, Plus, X } from 'lucide-react';
 import type { Meal } from '@ai-food/shared-types';
 import {
   formatItemGrams,
@@ -9,11 +9,14 @@ import {
   MIN_PORTIONS,
   parseNutrientInput,
   PORTION_STEP,
+  recalculateNutrientsOnEdit,
   resolveMealPortions,
   resolveMealTotalGrams,
   useDiaryStore,
+  type NutrientKey,
 } from '@/entities/meal';
 import { MicronutrientsBadges } from '@/entities/nutrition';
+import { queueDiarySync } from '@/features/diary-sync';
 import { useSettingsStore } from '@/features/settings';
 import { BottomSheet, Button, Card, CardContent, CardHeader } from '@/shared/ui';
 import { cn, formatDate } from '@/shared/lib';
@@ -77,10 +80,17 @@ export function MealSummaryEditor({ meal }: MealSummaryEditorProps) {
   const statsMicronutrientIds = useSettingsStore((s) => s.statsMicronutrientIds);
   const [portionsDraft, setPortionsDraft] = useState<string | null>(null);
   const [gramsDraft, setGramsDraft] = useState<string | null>(null);
+  const [nutrientDraft, setNutrientDraft] = useState<{
+    field: NutrientKey;
+    value: string;
+  } | null>(null);
+  const [editingName, setEditingName] = useState(false);
+  const [nameDraft, setNameDraft] = useState('');
   const [timestampPickerOpen, setTimestampPickerOpen] = useState(false);
   const [timestampDraft, setTimestampDraft] = useState('');
   const portionsInputRef = useRef<HTMLInputElement>(null);
   const datetimeInputRef = useRef<HTMLInputElement>(null);
+  const nameInputRef = useRef<HTMLInputElement>(null);
 
   const dishName = mealDisplayName(meal);
   const portions = resolveMealPortions(meal);
@@ -118,6 +128,27 @@ export function MealSummaryEditor({ meal }: MealSummaryEditorProps) {
     setGramsDraft(null);
   }
 
+  function applyNutrientEdit(field: NutrientKey, raw: string) {
+    const next = recalculateNutrientsOnEdit(
+      {
+        calories: meal.totalCalories,
+        protein: totals.protein,
+        carbs: totals.carbs,
+        fat: totals.fat,
+        fiber: totals.fiber,
+      },
+      field,
+      parseNutrientInput(raw),
+    );
+    updateMealNutrition(meal.id, next);
+  }
+
+  function commitNutrientDraft() {
+    if (!nutrientDraft) return;
+    applyNutrientEdit(nutrientDraft.field, nutrientDraft.value);
+    setNutrientDraft(null);
+  }
+
   function openTimestampPicker() {
     setTimestampDraft(toDatetimeLocalValue(meal.timestamp));
     setTimestampPickerOpen(true);
@@ -140,6 +171,33 @@ export function MealSummaryEditor({ meal }: MealSummaryEditorProps) {
     return () => window.clearTimeout(id);
   }, [timestampPickerOpen]);
 
+  useEffect(() => {
+    if (!editingName) return;
+    const id = window.setTimeout(() => {
+      nameInputRef.current?.focus();
+      nameInputRef.current?.select();
+    }, 0);
+    return () => window.clearTimeout(id);
+  }, [editingName]);
+
+  function startEditName() {
+    setNameDraft(dishName);
+    setEditingName(true);
+  }
+
+  function commitName() {
+    const trimmed = nameDraft.trim();
+    if (!trimmed) {
+      setEditingName(false);
+      return;
+    }
+    if (trimmed !== meal.name) {
+      updateMeal(meal.id, { name: trimmed });
+      queueDiarySync({ mode: 'upsert', mealIds: [meal.id] });
+    }
+    setEditingName(false);
+  }
+
   function commitTimestamp() {
     if (!timestampDraft) return;
     const next = new Date(timestampDraft);
@@ -153,7 +211,65 @@ export function MealSummaryEditor({ meal }: MealSummaryEditorProps) {
     <Card>
       <CardHeader className="space-y-4 p-4 pb-2">
         <div className="space-y-1.5">
-          <h2 className="text-base font-semibold text-foreground">{dishName}</h2>
+          {editingName ? (
+            <div className="flex items-center gap-1.5">
+              <input
+                ref={nameInputRef}
+                type="text"
+                maxLength={120}
+                aria-label="Название блюда"
+                value={nameDraft}
+                onChange={(e) => setNameDraft(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter') {
+                    e.preventDefault();
+                    commitName();
+                  } else if (e.key === 'Escape') {
+                    setEditingName(false);
+                  }
+                }}
+                className={cn(inputClassName, 'flex-1 text-base font-semibold')}
+              />
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon"
+                className="h-8 w-8 shrink-0 text-emerald-600"
+                aria-label="Сохранить название"
+                onClick={commitName}
+                disabled={!nameDraft.trim()}
+              >
+                <Check className="h-4 w-4" />
+              </Button>
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon"
+                className="h-8 w-8 shrink-0 text-muted-foreground"
+                aria-label="Отменить редактирование названия"
+                onClick={() => setEditingName(false)}
+              >
+                <X className="h-4 w-4" />
+              </Button>
+            </div>
+          ) : (
+            <div className="flex items-start gap-1">
+              <h2 className="min-w-0 flex-1 text-base font-semibold text-foreground">
+                {dishName}
+              </h2>
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon"
+                className="h-8 w-8 shrink-0 text-muted-foreground"
+                aria-label="Редактировать название"
+                title="Редактировать название"
+                onClick={startEditName}
+              >
+                <Pencil className="h-4 w-4" />
+              </Button>
+            </div>
+          )}
           <div className="flex items-center gap-1">
             <p className="min-w-0 flex-1 text-sm text-muted-foreground">
               {formatDate(meal.timestamp)} в {time}
@@ -207,12 +323,32 @@ export function MealSummaryEditor({ meal }: MealSummaryEditorProps) {
                 inputClassName,
                 'text-2xl font-semibold text-kbju-kcal',
               )}
-              value={formatItemGrams(meal.totalCalories)}
-              onChange={(e) =>
-                updateMealNutrition(meal.id, {
-                  calories: parseNutrientInput(e.target.value),
+              value={
+                nutrientDraft?.field === 'calories'
+                  ? nutrientDraft.value
+                  : formatItemGrams(meal.totalCalories)
+              }
+              onFocus={() =>
+                setNutrientDraft({
+                  field: 'calories',
+                  value: formatItemGrams(meal.totalCalories),
                 })
               }
+              onChange={(e) => {
+                const raw = e.target.value;
+                if (nutrientDraft?.field === 'calories') {
+                  setNutrientDraft({ field: 'calories', value: raw });
+                } else {
+                  applyNutrientEdit('calories', raw);
+                }
+              }}
+              onBlur={commitNutrientDraft}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter') {
+                  e.preventDefault();
+                  (e.target as HTMLInputElement).blur();
+                }
+              }}
             />
           </label>
           <label className="block w-[4.5rem] shrink-0 space-y-1.5">
@@ -335,12 +471,32 @@ export function MealSummaryEditor({ meal }: MealSummaryEditorProps) {
                 step={0.1}
                 aria-label={macro.ariaLabel}
                 className={cn(inputClassName, 'text-center tabular-nums')}
-                value={formatItemGrams(macro.value)}
-                onChange={(e) =>
-                  updateMealNutrition(meal.id, {
-                    [macro.field]: parseNutrientInput(e.target.value),
+                value={
+                  nutrientDraft?.field === macro.field
+                    ? nutrientDraft.value
+                    : formatItemGrams(macro.value)
+                }
+                onFocus={() =>
+                  setNutrientDraft({
+                    field: macro.field,
+                    value: formatItemGrams(macro.value),
                   })
                 }
+                onChange={(e) => {
+                  const raw = e.target.value;
+                  if (nutrientDraft?.field === macro.field) {
+                    setNutrientDraft({ field: macro.field, value: raw });
+                  } else {
+                    applyNutrientEdit(macro.field, raw);
+                  }
+                }}
+                onBlur={commitNutrientDraft}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter') {
+                    e.preventDefault();
+                    (e.target as HTMLInputElement).blur();
+                  }
+                }}
               />
               <MacroBar value={macro.value} />
             </div>

@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react';
+import { Pencil } from 'lucide-react';
 import { sanitizeGrams } from '@/entities/meal';
 import { formatCalories, formatMacro } from '@/shared/lib';
 import { Button } from '@/shared/ui';
@@ -9,9 +10,10 @@ import {
 import { scaleOffProductToItem } from '../api/mapOffProductToMeal';
 
 export interface BarcodeProductConfirmProps {
-  product: OffProduct;
+  product: OffProduct & { isLocal?: boolean };
   onConfirm: (grams: number) => void;
   onCancel: () => void;
+  onEdit?: () => void;
   saving?: boolean;
 }
 
@@ -19,6 +21,7 @@ export function BarcodeProductConfirm({
   product,
   onConfirm,
   onCancel,
+  onEdit,
   saving = false,
 }: BarcodeProductConfirmProps) {
   const [gramsRaw, setGramsRaw] = useState(() =>
@@ -57,8 +60,23 @@ export function BarcodeProductConfirm({
           <p className="text-sm text-muted-foreground">{product.brands}</p>
         ) : null}
         <p className="text-xs text-muted-foreground">
-          {formatCalories(product.per100g.calories)} / 100 г · Open Food Facts
+          {formatCalories(product.per100g.calories)} / 100 г ·{' '}
+          {product.isLocal ? 'Локальный продукт' : 'Open Food Facts'}
         </p>
+        {onEdit ? (
+          <div className="pt-1">
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              onClick={onEdit}
+              disabled={saving}
+            >
+              <Pencil className="mr-1.5 h-3.5 w-3.5" />
+              Редактировать
+            </Button>
+          </div>
+        ) : null}
       </div>
 
       <label className="block space-y-1.5">

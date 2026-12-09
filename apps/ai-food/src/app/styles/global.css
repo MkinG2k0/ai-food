@@ -30,7 +30,7 @@
     --kbju-protein: 351 95% 71%;
     --kbju-fat: 43 96% 56%;
     --kbju-carbs: 199 89% 48%;
-    --kbju-fiber: 160 84% 39%;
+    --kbju-fiber: 268 75% 58%;
     --kbju-track: 0 0% 0% / 0.08;
 
     --kbju-kcal-soft: 160 60% 95%;
@@ -45,9 +45,9 @@
     --kbju-carbs-soft: 204 100% 95%;
     --kbju-carbs-fg: 201 96% 32%;
     --kbju-carbs-border: 204 80% 88%;
-    --kbju-fiber-soft: 160 60% 95%;
-    --kbju-fiber-fg: 160 84% 28%;
-    --kbju-fiber-border: 160 45% 88%;
+    --kbju-fiber-soft: 268 85% 96%;
+    --kbju-fiber-fg: 268 70% 42%;
+    --kbju-fiber-border: 268 65% 89%;
   }
 
   .dark {
@@ -76,7 +76,7 @@
     --kbju-protein: 347 90% 62%;
     --kbju-fat: 38 92% 55%;
     --kbju-carbs: 199 89% 58%;
-    --kbju-fiber: 158 64% 52%;
+    --kbju-fiber: 268 80% 66%;
     --kbju-track: 0 0% 100% / 0.12;
 
     --kbju-kcal-soft: 160 40% 14%;
@@ -91,9 +91,9 @@
     --kbju-carbs-soft: 199 40% 14%;
     --kbju-carbs-fg: 199 89% 72%;
     --kbju-carbs-border: 199 30% 22%;
-    --kbju-fiber-soft: 160 40% 14%;
-    --kbju-fiber-fg: 158 64% 70%;
-    --kbju-fiber-border: 160 30% 22%;
+    --kbju-fiber-soft: 268 38% 15%;
+    --kbju-fiber-fg: 268 85% 78%;
+    --kbju-fiber-border: 268 30% 24%;
   }
 
   /* Лес — тёмная тема с хвойным зелёным подтоном */
@@ -122,7 +122,7 @@
     --kbju-protein: 347 85% 64%;
     --kbju-fat: 38 88% 56%;
     --kbju-carbs: 199 82% 58%;
-    --kbju-fiber: 152 55% 48%;
+    --kbju-fiber: 268 72% 64%;
     --kbju-track: 140 20% 100% / 0.1;
 
     --kbju-kcal-soft: 152 28% 12%;
@@ -137,9 +137,9 @@
     --kbju-carbs-soft: 199 32% 12%;
     --kbju-carbs-fg: 199 82% 70%;
     --kbju-carbs-border: 199 24% 20%;
-    --kbju-fiber-soft: 152 28% 12%;
-    --kbju-fiber-fg: 152 50% 68%;
-    --kbju-fiber-border: 152 22% 20%;
+    --kbju-fiber-soft: 268 30% 14%;
+    --kbju-fiber-fg: 268 78% 76%;
+    --kbju-fiber-border: 268 24% 22%;
   }
 }
 

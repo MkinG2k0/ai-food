@@ -64,6 +64,22 @@ describe('nutritionProfileBodySchema', () => {
     expect(parsed).not.toHaveProperty('micronutrientTargets');
   });
 
+  it('accepts null planStartDate and planStartWeight and omits them', () => {
+    const withNullPlan = {
+      ...valid,
+      profile: {
+        ...valid.profile,
+        planStartDate: null,
+        planStartWeight: null,
+      },
+    };
+    expect(nutritionProfileBodySchema.safeParse(withNullPlan).success).toBe(true);
+    const parsed = parseNutritionProfile(withNullPlan);
+    expect(parsed).toEqual(valid);
+    expect(parsed?.profile).not.toHaveProperty('planStartDate');
+    expect(parsed?.profile).not.toHaveProperty('planStartWeight');
+  });
+
   it('rejects invalid micronutrient id or unit', () => {
     expect(
       nutritionProfileBodySchema.safeParse({

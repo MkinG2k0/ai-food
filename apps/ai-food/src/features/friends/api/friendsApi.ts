@@ -47,6 +47,16 @@ export type FriendRequestsResponse = {
   outgoing: FriendRequestItem[];
 };
 
+export type FriendProfileMealItem = {
+  name: string;
+  calories: number;
+  protein: number;
+  carbs: number;
+  fat: number;
+  fiber: number;
+  grams: number;
+};
+
 export type FriendProfileMeal = {
   id: string;
   timestamp: string;
@@ -56,6 +66,11 @@ export type FriendProfileMeal = {
   fat: number;
   carbs: number;
   photoIds?: string[];
+  items?: FriendProfileMealItem[];
+  portions?: number;
+  totalGrams?: number;
+  foodType?: string;
+  micronutrients?: unknown;
 };
 
 export type FriendProfile = {

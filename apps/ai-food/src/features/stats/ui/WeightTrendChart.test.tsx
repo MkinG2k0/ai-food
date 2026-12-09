@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { render, screen } from '@testing-library/react';
+import { fireEvent, render, screen } from '@testing-library/react';
 import { WeightTrendChart } from './WeightTrendChart';
 
 const viewStart = new Date(2026, 7, 19);
@@ -40,5 +40,31 @@ describe('WeightTrendChart', () => {
     expect(screen.getByText('Нет записей за этот период')).toHaveClass(
       'pointer-events-none',
     );
+  });
+
+  it('calls onPointSelect when clicking or pressing Enter on a fact point', () => {
+    const onPointSelect = vi.fn();
+    const pointDate = new Date(2026, 8, 1);
+    render(
+      <WeightTrendChart
+        points={[{ id: 'w-1', date: pointDate, kg: 72.4 }]}
+        goalKg={70}
+        viewStart={viewStart}
+        viewEnd={viewEnd}
+        onPointSelect={onPointSelect}
+      />,
+    );
+
+    const hit = screen.getByTestId('weight-point-2026-09-01');
+    fireEvent.click(hit);
+    expect(onPointSelect).toHaveBeenCalledTimes(1);
+    expect(onPointSelect).toHaveBeenCalledWith({
+      id: 'w-1',
+      date: pointDate,
+      kg: 72.4,
+    });
+
+    fireEvent.keyDown(hit, { key: 'Enter' });
+    expect(onPointSelect).toHaveBeenCalledTimes(2);
   });
 });

@@ -2,7 +2,12 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { ImagePlus, Trash2 } from 'lucide-react';
 import { toast } from 'sonner';
-import { parseNutrientInput } from '@/entities/meal';
+import {
+  formatItemGrams,
+  parseNutrientInput,
+  recalculateNutrientsOnEdit,
+  type NutrientKey,
+} from '@/entities/meal';
 import {
   ManualCompositionDraft,
   useSaveManualMeal,
@@ -36,6 +41,10 @@ export function ManualEntryPage() {
   const [fat, setFat] = useState(0);
   const [fiber, setFiber] = useState(0);
   const [grams, setGrams] = useState(100);
+  const [nutrientDraft, setNutrientDraft] = useState<{
+    field: NutrientKey;
+    value: string;
+  } | null>(null);
   const [composition, setComposition] = useState<ManualCompositionDraftItem[]>([]);
   const [image, setImage] = useState<File | null>(null);
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
@@ -100,6 +109,25 @@ export function ManualEntryPage() {
       if (prev) URL.revokeObjectURL(prev);
       return null;
     });
+  };
+
+  const applyNutrient = (field: NutrientKey, raw: string) => {
+    const next = recalculateNutrientsOnEdit(
+      { calories, protein, carbs, fat, fiber },
+      field,
+      parseNutrientInput(raw),
+    );
+    setCalories(next.calories);
+    setProtein(next.protein);
+    setCarbs(next.carbs);
+    setFat(next.fat);
+    setFiber(next.fiber);
+  };
+
+  const commitNutrientDraft = () => {
+    if (!nutrientDraft) return;
+    applyNutrient(nutrientDraft.field, nutrientDraft.value);
+    setNutrientDraft(null);
   };
 
   const handleSave = async () => {
@@ -212,14 +240,13 @@ export function ManualEntryPage() {
           <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
             {(
               [
-                ['calories', 'Ккал', displayCalories, setCalories, parseNutrientInput],
-                ['protein', 'Белки', displayProtein, setProtein, parseNutrientInput],
-                ['carbs', 'Углеводы', displayCarbs, setCarbs, parseNutrientInput],
-                ['fat', 'Жиры', displayFat, setFat, parseNutrientInput],
-                ['fiber', 'Клетчатка', displayFiber, setFiber, parseNutrientInput],
-                ['grams', 'Граммы', displayGrams, setGrams, parseGrams],
+                ['calories', 'Ккал', displayCalories],
+                ['protein', 'Белки', displayProtein],
+                ['carbs', 'Углеводы', displayCarbs],
+                ['fat', 'Жиры', displayFat],
+                ['fiber', 'Клетчатка', displayFiber],
               ] as const
-            ).map(([key, label, value, setter, parser]) => (
+            ).map(([key, label, value]) => (
               <label key={key} className="space-y-1">
                 <span className="text-xs text-muted-foreground">{label}</span>
                 <input
@@ -230,12 +257,53 @@ export function ManualEntryPage() {
                   readOnly={compositionActive}
                   disabled={compositionActive}
                   className={inputClassName}
-                  value={value || ''}
-                  onChange={(e) => setter(parser(e.target.value))}
+                  value={
+                    !compositionActive && nutrientDraft?.field === key
+                      ? nutrientDraft.value
+                      : value || ''
+                  }
+                  onFocus={() => {
+                    if (!compositionActive) {
+                      setNutrientDraft({
+                        field: key,
+                        value: value ? formatItemGrams(value) : '',
+                      });
+                    }
+                  }}
+                  onChange={(e) => {
+                    const raw = e.target.value;
+                    if (nutrientDraft?.field === key) {
+                      setNutrientDraft({ field: key, value: raw });
+                    } else {
+                      applyNutrient(key, raw);
+                    }
+                  }}
+                  onBlur={commitNutrientDraft}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter') {
+                      e.preventDefault();
+                      (e.target as HTMLInputElement).blur();
+                    }
+                  }}
                   aria-label={label}
                 />
               </label>
             ))}
+            <label className="space-y-1">
+              <span className="text-xs text-muted-foreground">Граммы</span>
+              <input
+                type="number"
+                inputMode="decimal"
+                min={0}
+                step={0.1}
+                readOnly={compositionActive}
+                disabled={compositionActive}
+                className={inputClassName}
+                value={displayGrams || ''}
+                onChange={(e) => setGrams(parseGrams(e.target.value))}
+                aria-label="Граммы"
+              />
+            </label>
           </div>
         </section>
 

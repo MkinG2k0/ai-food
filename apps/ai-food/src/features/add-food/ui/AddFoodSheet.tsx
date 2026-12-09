@@ -9,6 +9,7 @@ import {
   Keyboard,
   Lock,
   ScanBarcode,
+  X,
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { BottomSheet, Button, TextareaWithVoice } from '@/shared/ui';
@@ -31,7 +32,31 @@ export interface AddFoodSheetProps {
   onAutoActionConsumed?: () => void;
 }
 
-type SheetMode = 'menu' | 'describe';
+type SheetMode = 'menu' | 'describe' | 'gallery-preview';
+
+interface GalleryPreviewItem {
+  id: string;
+  file: File;
+  previewUrl: string;
+  comment: string;
+}
+
+function safeCreateObjectUrl(file: File): string {
+  if (typeof URL !== 'undefined' && typeof URL.createObjectURL === 'function') {
+    return URL.createObjectURL(file);
+  }
+  return '';
+}
+
+function safeRevokeObjectUrl(url: string): void {
+  if (
+    url &&
+    typeof URL !== 'undefined' &&
+    typeof URL.revokeObjectURL === 'function'
+  ) {
+    URL.revokeObjectURL(url);
+  }
+}
 
 interface GenerationActionButtonProps {
   locked: boolean;
@@ -83,19 +108,40 @@ export function AddFoodSheet({
   const generationLocked = !isGenerationQuotaAvailable(usage);
   const [mode, setMode] = useState<SheetMode>('menu');
   const [text, setText] = useState('');
+  const [galleryItems, setGalleryItems] = useState<GalleryPreviewItem[]>([]);
+  const [activeGalleryIndex, setActiveGalleryIndex] = useState(0);
   const galleryInputRef = useRef<HTMLInputElement>(null);
+  const galleryItemsRef = useRef<GalleryPreviewItem[]>([]);
+  galleryItemsRef.current = galleryItems;
   const submitFood = useSaveMeal();
   const autoActionRef = useRef(autoAction);
   autoActionRef.current = autoAction;
   const onAutoActionConsumedRef = useRef(onAutoActionConsumed);
   onAutoActionConsumedRef.current = onAutoActionConsumed;
 
+  const clearGalleryItems = () => {
+    setGalleryItems((prev) => {
+      for (const item of prev) safeRevokeObjectUrl(item.previewUrl);
+      return [];
+    });
+    setActiveGalleryIndex(0);
+  };
+
   useEffect(() => {
     if (!open) {
       setMode('menu');
       setText('');
+      clearGalleryItems();
     }
   }, [open]);
+
+  useEffect(() => {
+    return () => {
+      for (const item of galleryItemsRef.current) {
+        safeRevokeObjectUrl(item.previewUrl);
+      }
+    };
+  }, []);
 
   useEffect(() => {
     if (!open || !autoAction) return;
@@ -127,6 +173,7 @@ export function AddFoodSheet({
   const resetSheetState = () => {
     setMode('menu');
     setText('');
+    clearGalleryItems();
   };
 
   const handleClose = () => {
@@ -175,10 +222,19 @@ export function AddFoodSheet({
       return;
     }
 
-    handleClose();
-    for (const image of limited) {
-      void submitFood({ image });
-    }
+    const nextItems: GalleryPreviewItem[] = limited.map((file, index) => ({
+      id:
+        typeof crypto !== 'undefined' && 'randomUUID' in crypto
+          ? crypto.randomUUID()
+          : `g-${Date.now()}-${index}`,
+      file,
+      previewUrl: safeCreateObjectUrl(file),
+      comment: '',
+    }));
+    clearGalleryItems();
+    setGalleryItems(nextItems);
+    setActiveGalleryIndex(0);
+    setMode('gallery-preview');
   };
 
   const handleGalleryClick = () => {
@@ -241,6 +297,62 @@ export function AddFoodSheet({
     if (e.key === 'Enter' && !e.shiftKey) {
       e.preventDefault();
       handleSubmitDescription();
+    }
+  };
+
+  const activeGalleryItem =
+    galleryItems[Math.min(activeGalleryIndex, Math.max(0, galleryItems.length - 1))];
+
+  const handleGalleryCommentChange = (value: string) => {
+    if (!activeGalleryItem) return;
+    setGalleryItems((prev) =>
+      prev.map((item) =>
+        item.id === activeGalleryItem.id ? { ...item, comment: value } : item,
+      ),
+    );
+  };
+
+  const handleRemoveGalleryItem = (id: string) => {
+    setGalleryItems((prev) => {
+      const target = prev.find((item) => item.id === id);
+      if (target) safeRevokeObjectUrl(target.previewUrl);
+      const next = prev.filter((item) => item.id !== id);
+      if (next.length === 0) {
+        setMode('menu');
+        setActiveGalleryIndex(0);
+      } else {
+        setActiveGalleryIndex((cur) => Math.min(cur, next.length - 1));
+      }
+      return next;
+    });
+  };
+
+  const handleSubmitGallery = () => {
+    if (generationLocked) {
+      handleGenerationLocked();
+      return;
+    }
+    if (galleryItems.length === 0) return;
+    const toSubmit = galleryItems.map((item) => ({
+      file: item.file,
+      description: item.comment.trim(),
+    }));
+    handleClose();
+    for (const entry of toSubmit) {
+      void submitFood(
+        entry.description
+          ? { image: entry.file, description: entry.description }
+          : { image: entry.file },
+      );
+    }
+  };
+
+  const handleGalleryKeyDown = (
+    e: React.KeyboardEvent<HTMLTextAreaElement>,
+  ) => {
+    if (e.key === 'Enter' && !e.shiftKey && galleryItems.length === 1) {
+      e.preventDefault();
+      handleSubmitGallery();
     }
   };
 
@@ -317,7 +429,7 @@ export function AddFoodSheet({
               aria-label="Выбор из галереи (до 10 фото, каждое — отдельное блюдо)"
             />
           </>
-        ) : (
+        ) : mode === 'describe' ? (
           <>
             <div className="flex items-center gap-3">
               <Button
@@ -355,6 +467,112 @@ export function AddFoodSheet({
                 )}
               </Button>
             </div>
+          </>
+        ) : (
+          <>
+            <div className="flex items-center gap-3">
+              <Button
+                variant="ghost"
+                size="sm"
+                onClick={handleBackClick}
+                className="px-0"
+                aria-label="Назад"
+              >
+                <ArrowLeft className="h-5 w-5" />
+              </Button>
+              <h2 className="text-lg font-semibold text-foreground">
+                {galleryItems.length > 1
+                  ? `Фото (${activeGalleryIndex + 1}/${galleryItems.length})`
+                  : 'Фото из галереи'}
+              </h2>
+            </div>
+
+            {activeGalleryItem ? (
+              <div className="space-y-4">
+                {activeGalleryItem.previewUrl ? (
+                  <img
+                    src={activeGalleryItem.previewUrl}
+                    alt={`Выбранное фото ${activeGalleryIndex + 1}`}
+                    className="h-44 w-full rounded-xl bg-muted object-cover"
+                  />
+                ) : (
+                  <div className="flex h-32 w-full items-center justify-center rounded-xl bg-muted text-xs text-muted-foreground">
+                    {activeGalleryItem.file.name}
+                  </div>
+                )}
+
+                {galleryItems.length > 1 && (
+                  <div className="flex gap-2 overflow-x-auto pb-1">
+                    {galleryItems.map((item, idx) => {
+                      const active = idx === activeGalleryIndex;
+                      return (
+                        <div key={item.id} className="relative shrink-0">
+                          <button
+                            type="button"
+                            onClick={() => setActiveGalleryIndex(idx)}
+                            aria-label={`Выбрать фото ${idx + 1}`}
+                            className={cn(
+                              'relative h-14 w-14 overflow-hidden rounded-lg border-2 transition-colors',
+                              active
+                                ? 'border-emerald-600'
+                                : 'border-transparent opacity-70',
+                            )}
+                          >
+                            {item.previewUrl ? (
+                              <img
+                                src={item.previewUrl}
+                                alt=""
+                                className="h-full w-full object-cover"
+                              />
+                            ) : (
+                              <span className="flex h-full w-full items-center justify-center bg-muted text-xs">
+                                {idx + 1}
+                              </span>
+                            )}
+                            {item.comment.trim() ? (
+                              <span
+                                className="absolute bottom-1 left-1 h-2 w-2 rounded-full bg-emerald-500 ring-1 ring-white"
+                                aria-label="Есть комментарий"
+                              />
+                            ) : null}
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => handleRemoveGalleryItem(item.id)}
+                            aria-label={`Удалить фото ${idx + 1}`}
+                            className="absolute -right-1 -top-1 flex h-5 w-5 items-center justify-center rounded-full bg-foreground/80 text-background shadow-sm"
+                          >
+                            <X className="h-3 w-3" />
+                          </button>
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
+
+                <TextareaWithVoice
+                  placeholder={
+                    galleryItems.length > 1
+                      ? `Комментарий к фото №${activeGalleryIndex + 1} (необязательно)`
+                      : 'Комментарий к блюду (необязательно), напр.: без соуса, 200 г'
+                  }
+                  value={activeGalleryItem.comment}
+                  onChange={(e) => handleGalleryCommentChange(e.target.value)}
+                  onKeyDown={handleGalleryKeyDown}
+                  className="min-h-24 resize-none"
+                />
+
+                <Button
+                  onClick={handleSubmitGallery}
+                  disabled={generationLocked}
+                  className="w-full bg-emerald-600 text-white hover:bg-emerald-700"
+                >
+                  {galleryItems.length > 1
+                    ? `Отправить (${galleryItems.length})`
+                    : 'Отправить'}
+                </Button>
+              </div>
+            ) : null}
           </>
         )}
       </div>

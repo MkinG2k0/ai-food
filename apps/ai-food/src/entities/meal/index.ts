@@ -41,6 +41,8 @@ export {
 export {
   sanitizeNutrient,
   parseNutrientInput,
+  caloriesFromMacros,
+  recalculateNutrientsOnEdit,
   nutrientsFromPer100,
   nutrientsPer100FromPortion,
   scalePortionNutrientsByGrams,

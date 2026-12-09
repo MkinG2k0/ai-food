@@ -6,6 +6,7 @@ export interface WeightEntryDetailSheetProps {
   open: boolean;
   onClose: () => void;
   entry: WeightEntry | null;
+  onEdit?: (entry: WeightEntry) => void;
   onDelete: (id: string) => void;
 }
 
@@ -21,6 +22,7 @@ export function WeightEntryDetailSheet({
   open,
   onClose,
   entry,
+  onEdit,
   onDelete,
 }: WeightEntryDetailSheetProps) {
   const [confirmOpen, setConfirmOpen] = useState(false);
@@ -47,16 +49,27 @@ export function WeightEntryDetailSheet({
                   {formatEntryDate(entry.date)}
                 </p>
               </div>
-              <div className="flex gap-3 pt-2">
-                <Button variant="outline" className="flex-1" onClick={onClose}>
+              <div className="space-y-2 pt-2">
+                <div className="flex gap-3">
+                  {onEdit && (
+                    <Button
+                      variant="outline"
+                      className="flex-1"
+                      onClick={() => onEdit(entry)}
+                    >
+                      Редактировать
+                    </Button>
+                  )}
+                  <Button
+                    variant="destructive"
+                    className="flex-1"
+                    onClick={() => setConfirmOpen(true)}
+                  >
+                    Удалить
+                  </Button>
+                </div>
+                <Button variant="ghost" className="w-full" onClick={onClose}>
                   Закрыть
-                </Button>
-                <Button
-                  variant="destructive"
-                  className="flex-1"
-                  onClick={() => setConfirmOpen(true)}
-                >
-                  Удалить
                 </Button>
               </div>
             </>

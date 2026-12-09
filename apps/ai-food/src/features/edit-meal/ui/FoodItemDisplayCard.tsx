@@ -1,5 +1,5 @@
 import { useRef } from 'react';
-import { Trash2 } from 'lucide-react';
+import { ArrowLeftRight, Trash2 } from 'lucide-react';
 import { motion, useMotionValue, animate, type PanInfo } from 'framer-motion';
 import { useNavigate } from 'react-router-dom';
 import type { FoodItem } from '@ai-food/shared-types';
@@ -14,12 +14,14 @@ const REVEAL_WIDTH = 96;
 export interface FoodItemDisplayCardProps {
   mealId: string;
   item: FoodItem;
+  onRequestReplace?: (itemId: string) => void;
   onRequestDelete: (itemId: string) => void;
 }
 
 export function FoodItemDisplayCard({
   mealId,
   item,
+  onRequestReplace,
   onRequestDelete,
 }: FoodItemDisplayCardProps) {
   const navigate = useNavigate();
@@ -112,6 +114,21 @@ export function FoodItemDisplayCard({
               <Badge variant="outline" className="shrink-0">
                 {`${formatItemGrams(resolveItemGrams(item))} г`}
               </Badge>
+              {onRequestReplace && (
+                <button
+                  type="button"
+                  aria-label={`Заменить ${item.name}`}
+                  title="Заменить на сохранённый"
+                  className="shrink-0 p-1.5 rounded-md text-muted-foreground hover:bg-muted hover:text-foreground"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    onRequestReplace(item.id);
+                  }}
+                  onPointerDown={stopDrag}
+                >
+                  <ArrowLeftRight className="h-4 w-4" />
+                </button>
+              )}
               <button
                 type="button"
                 aria-label="Удалить ингредиент"

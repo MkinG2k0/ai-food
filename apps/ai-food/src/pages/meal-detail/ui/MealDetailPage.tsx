@@ -1,6 +1,6 @@
 ﻿import { useEffect, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
-import { Loader2, PenLine, Star, Trash2 } from 'lucide-react';
+import { Camera, ImagePlus, Loader2, PenLine, Star, Trash2 } from 'lucide-react';
 import { toast } from 'sonner';
 import type { ApiError } from '@ai-food/shared-types';
 import {
@@ -18,6 +18,7 @@ import {
 import {
   useConfirmDeleteMealItem,
   DeleteItemConfirmSheet,
+  EditMealPhotosSheet,
   FoodItemDisplayCard,
   MealSummaryEditor,
 } from '@/features/edit-meal';
@@ -26,13 +27,20 @@ import { queueFavoritesSync } from '@/features/favorites-sync';
 import { RefineMealSheet, useRefineMeal } from '@/features/refine-meal';
 import { handleQuotaExceeded } from '@/features/billing';
 import { useSettingsStore } from '@/features/settings';
-import { useSyncMealOnLeave } from '@/features/diary-sync';
+import { queueDiarySync, useSyncMealOnLeave } from '@/features/diary-sync';
+import {
+  SavedIngredientsPickerSheet,
+  savedIngredientToFoodItem,
+  type SavedIngredient,
+} from '@/features/saved-ingredients';
 import { Button, ImageLightbox, SubpageShell } from '@/shared/ui';
 export function MealDetailPage() {
   const navigate = useNavigate();
   const { id } = useParams<{ id: string }>();
   useSyncMealOnLeave(id ?? '');
   const meals = useDiaryStore((s) => s.meals);
+  const addMealItem = useDiaryStore((s) => s.addMealItem);
+  const replaceMealItem = useDiaryStore((s) => s.replaceMealItem);
   const meal = meals.find((m) => m.id === id);
   const imageUris = meal ? resolveMealImageUris(meal) : [];
   const images = useMealImages(imageUris);
@@ -42,6 +50,10 @@ export function MealDetailPage() {
   );
   const toggleFavorite = useFavoritesStore((s) => s.toggleFavorite);
   const [refineOpen, setRefineOpen] = useState(false);
+  const [photosOpen, setPhotosOpen] = useState(false);
+  const [ingredientPicker, setIngredientPicker] = useState<
+    { mode: 'add' } | { mode: 'replace'; itemId: string } | null
+  >(null);
   const [lightboxOpen, setLightboxOpen] = useState(false);
   const [lightboxIndex, setLightboxIndex] = useState(0);
   const [isRefining, setIsRefining] = useState(false);
@@ -72,6 +84,12 @@ export function MealDetailPage() {
   const currentMeal = meal;
   const mealId = currentMeal.id;
   const lightboxSrcs = images.srcs.filter((s): s is string => Boolean(s));
+
+  useEffect(() => {
+    if (lightboxOpen && lightboxSrcs.length === 0) {
+      setLightboxOpen(false);
+    }
+  }, [lightboxOpen, lightboxSrcs.length]);
   const foodTypeUi =
     imageUris.length === 0 || (images.settled && lightboxSrcs.length === 0)
       ? mealFoodTypeUi(currentMeal.foodType)
@@ -139,6 +157,20 @@ export function MealDetailPage() {
     setLightboxOpen(true);
   }
 
+  function handleSelectSavedIngredient(saved: SavedIngredient) {
+    if (!ingredientPicker) return;
+    const nextItem = savedIngredientToFoodItem(saved);
+    if (ingredientPicker.mode === 'add') {
+      addMealItem(mealId, nextItem);
+      queueDiarySync({ mode: 'upsert', mealIds: [mealId] });
+      toast.success('Ингредиент добавлен');
+    } else {
+      replaceMealItem(mealId, ingredientPicker.itemId, nextItem);
+      queueDiarySync({ mode: 'upsert', mealIds: [mealId] });
+      toast.success('Ингредиент заменён');
+    }
+  }
+
   return (
     <>
       <SubpageShell
@@ -178,25 +210,65 @@ export function MealDetailPage() {
         }
       >
         {imageUris.length > 0 && (
-          <MealPhotoSlider
-            imageUris={imageUris}
-            images={images}
-            onOpen={handleOpenPhoto}
-          />
+          <div className="space-y-2">
+            <MealPhotoSlider
+              imageUris={imageUris}
+              images={images}
+              onOpen={handleOpenPhoto}
+            />
+            {foodTypeUi && FoodTypeIcon ? (
+              <div
+                className={`flex h-16 w-16 items-center justify-center rounded-2xl ${foodTypeUi.tileClass}`}
+                aria-label={foodTypeUi.label}
+                role="img"
+              >
+                <FoodTypeIcon
+                  className={`h-7 w-7 ${foodTypeUi.iconClass}`}
+                  aria-hidden
+                />
+              </div>
+            ) : null}
+            <div className="flex justify-end">
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={() => setPhotosOpen(true)}
+              >
+                <Camera className="mr-1.5 h-4 w-4" />
+                Изменить фото
+              </Button>
+            </div>
+          </div>
         )}
 
-        {foodTypeUi && FoodTypeIcon ? (
-          <div
-            className={`flex h-16 w-16 items-center justify-center rounded-2xl ${foodTypeUi.tileClass}`}
-            aria-label={foodTypeUi.label}
-            role="img"
-          >
-            <FoodTypeIcon
-              className={`h-7 w-7 ${foodTypeUi.iconClass}`}
-              aria-hidden
-            />
+        {imageUris.length === 0 && (
+          <div className="flex items-center justify-between gap-3">
+            {foodTypeUi && FoodTypeIcon ? (
+              <div
+                className={`flex h-16 w-16 items-center justify-center rounded-2xl ${foodTypeUi.tileClass}`}
+                aria-label={foodTypeUi.label}
+                role="img"
+              >
+                <FoodTypeIcon
+                  className={`h-7 w-7 ${foodTypeUi.iconClass}`}
+                  aria-hidden
+                />
+              </div>
+            ) : (
+              <div />
+            )}
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={() => setPhotosOpen(true)}
+            >
+              <ImagePlus className="mr-1.5 h-4 w-4" />
+              Добавить фото
+            </Button>
           </div>
-        ) : null}
+        )}
 
         <MealSummaryEditor meal={currentMeal} />
 
@@ -218,7 +290,17 @@ export function MealDetailPage() {
 
         {featureComposition && (
           <div className="space-y-3">
-            <h2 className="font-semibold text-foreground">Состав</h2>
+            <div className="flex items-center justify-between gap-2">
+              <h2 className="font-semibold text-foreground">Состав</h2>
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={() => setIngredientPicker({ mode: 'add' })}
+              >
+                + Сохранённый
+              </Button>
+            </div>
             {meal.items.length === 0 ? (
               <p className="text-sm text-muted-foreground py-4 text-center">
                 Нет ингредиентов
@@ -229,6 +311,9 @@ export function MealDetailPage() {
                   key={item.id}
                   mealId={mealId}
                   item={item}
+                  onRequestReplace={(itemId) =>
+                    setIngredientPicker({ mode: 'replace', itemId })
+                  }
                   onRequestDelete={(itemId) => openItemDelete(mealId, itemId)}
                 />
               ))
@@ -251,6 +336,19 @@ export function MealDetailPage() {
         open={refineOpen}
         onClose={() => setRefineOpen(false)}
         onSubmit={(correction) => void handleRefine(correction)}
+      />
+      <EditMealPhotosSheet
+        open={photosOpen}
+        onClose={() => setPhotosOpen(false)}
+        mealId={mealId}
+        imageUris={imageUris}
+        images={images}
+      />
+      <SavedIngredientsPickerSheet
+        open={ingredientPicker !== null}
+        mode={ingredientPicker?.mode ?? 'add'}
+        onClose={() => setIngredientPicker(null)}
+        onSelect={handleSelectSavedIngredient}
       />
       {lightboxSrcs.length > 0 && (
         <ImageLightbox

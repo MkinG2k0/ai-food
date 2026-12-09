@@ -94,15 +94,17 @@ export function NutritionSummaryCard({
   onFlameClick,
 }: NutritionSummaryCardProps) {
   const reducedMotion = useReducedMotion();
-  const remainingTarget = Math.max(0, Math.round(goalKcal - consumedKcal));
+  const roundedConsumed = Math.round(consumedKcal);
+  const roundedGoal = Math.round(goalKcal);
+  const remainingTarget = Math.max(0, roundedGoal - roundedConsumed);
   const animatedRemaining = useAnimatedNumber(remainingTarget, {
     resetKey: entranceKey,
     duration: 1,
     delay: 0.15,
   });
-  const overGoal = consumedKcal > goalKcal;
-  const overBy = Math.round(consumedKcal - goalKcal);
-  const animatedOverBy = useAnimatedNumber(Math.max(0, overBy), {
+  const overGoal = roundedConsumed > roundedGoal;
+  const overBy = Math.max(0, roundedConsumed - roundedGoal);
+  const animatedOverBy = useAnimatedNumber(overBy, {
     resetKey: entranceKey,
     duration: 0.75,
     delay: 0.35,

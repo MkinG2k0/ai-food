@@ -8,10 +8,15 @@ export {
   requestFriend,
   type FriendProfile,
   type FriendProfileMeal,
+  type FriendProfileMealItem,
   type FriendRequestItem,
   type FriendRequestsResponse,
   type FriendSummary,
 } from './api/friendsApi';
+export {
+  buildCopiedMealFromFriend,
+  copyFriendMealToDiary,
+} from './model/copyFriendMeal';
 export { clearFriendsCache } from './model/friendsCache';
 export {
   useRemoveFriend,

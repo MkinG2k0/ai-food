@@ -1,5 +1,11 @@
+import { useState } from 'react';
 import { Plus, Trash2 } from 'lucide-react';
-import { parseNutrientInput } from '@/entities/meal';
+import {
+  formatItemGrams,
+  parseNutrientInput,
+  recalculateNutrientsOnEdit,
+  type NutrientKey,
+} from '@/entities/meal';
 import { Button } from '@/shared/ui';
 import { cn } from '@/shared/lib';
 import type { ManualCompositionDraftItem } from '../model/buildManualMeal';
@@ -46,12 +52,38 @@ export function ManualCompositionDraft({
   items,
   onChange,
 }: ManualCompositionDraftProps) {
+  const [nutrientDraft, setNutrientDraft] = useState<{
+    itemId: string;
+    field: NutrientKey;
+    value: string;
+  } | null>(null);
+
   const handleAdd = () => {
     onChange([...items, emptyItem()]);
   };
 
   const handleRemove = (id: string) => {
+    if (nutrientDraft?.itemId === id) setNutrientDraft(null);
     onChange(items.filter((item) => item.id !== id));
+  };
+
+  const applyItemNutrient = (
+    item: ManualCompositionDraftItem,
+    field: NutrientKey,
+    raw: string,
+  ) => {
+    const next = recalculateNutrientsOnEdit(
+      {
+        calories: item.calories,
+        protein: item.protein,
+        carbs: item.carbs,
+        fat: item.fat,
+        fiber: item.fiber,
+      },
+      field,
+      parseNutrientInput(raw),
+    );
+    onChange(patchItem(items, item.id, next));
   };
 
   return (
@@ -120,17 +152,59 @@ export function ManualCompositionDraft({
                       min={0}
                       step={0.1}
                       className={inputClassName}
-                      value={item[field] || ''}
-                      onChange={(e) =>
-                        onChange(
-                          patchItem(items, item.id, {
-                            [field]:
-                              field === 'grams'
-                                ? parseNum(e.target.value)
-                                : parseNutrientInput(e.target.value),
-                          }),
-                        )
+                      value={
+                        field !== 'grams' &&
+                        nutrientDraft?.itemId === item.id &&
+                        nutrientDraft.field === field
+                          ? nutrientDraft.value
+                          : item[field] || ''
                       }
+                      onFocus={() => {
+                        if (field !== 'grams') {
+                          setNutrientDraft({
+                            itemId: item.id,
+                            field,
+                            value: item[field] ? formatItemGrams(item[field]) : '',
+                          });
+                        }
+                      }}
+                      onChange={(e) => {
+                        const raw = e.target.value;
+                        if (field === 'grams') {
+                          onChange(
+                            patchItem(items, item.id, {
+                              grams: parseNum(raw),
+                            }),
+                          );
+                        } else if (
+                          nutrientDraft?.itemId === item.id &&
+                          nutrientDraft.field === field
+                        ) {
+                          setNutrientDraft({
+                            itemId: item.id,
+                            field,
+                            value: raw,
+                          });
+                        } else {
+                          applyItemNutrient(item, field, raw);
+                        }
+                      }}
+                      onBlur={() => {
+                        if (
+                          field !== 'grams' &&
+                          nutrientDraft?.itemId === item.id &&
+                          nutrientDraft.field === field
+                        ) {
+                          applyItemNutrient(item, field, nutrientDraft.value);
+                          setNutrientDraft(null);
+                        }
+                      }}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter' && field !== 'grams') {
+                          e.preventDefault();
+                          (e.target as HTMLInputElement).blur();
+                        }
+                      }}
                       aria-label={`${label} позиции`}
                     />
                   </label>

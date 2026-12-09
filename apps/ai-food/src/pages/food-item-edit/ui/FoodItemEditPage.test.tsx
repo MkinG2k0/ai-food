@@ -3,6 +3,7 @@ import { act, fireEvent, render, screen } from '@testing-library/react';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import type { Meal } from '@ai-food/shared-types';
 import { useDiaryStore } from '@/entities/meal';
+import { useSavedIngredientsStore } from '@/features/saved-ingredients';
 import { FoodItemEditPage } from './FoodItemEditPage';
 
 vi.mock('@capacitor/preferences', () => ({
@@ -15,6 +16,7 @@ vi.mock('@capacitor/preferences', () => ({
 
 vi.mock('@/features/diary-sync', () => ({
   useSyncMealOnLeave: () => undefined,
+  queueDiarySync: vi.fn(),
 }));
 
 const shawarmaMeal: Meal = {
@@ -67,6 +69,7 @@ describe('FoodItemEditPage grams → KBJU', () => {
       meals: [{ ...shawarmaMeal, items: shawarmaMeal.items.map((i) => ({ ...i })) }],
       selectedDate: new Date(),
     });
+    useSavedIngredientsStore.setState({ ingredients: [] });
   });
 
   it('changing item weight scales item macros and meal totalCalories', async () => {
@@ -94,5 +97,84 @@ describe('FoodItemEditPage grams → KBJU', () => {
     expect(meat?.fat).toBe(14);
     expect(meal?.totalCalories).toBe(500);
     expect(meal?.totalGrams).toBe(275);
+  });
+
+  it('saves current ingredient via star button and replaces with saved ingredient', async () => {
+    useSavedIngredientsStore.setState({
+      ingredients: [
+        {
+          id: 'saved-1',
+          name: 'Тунец',
+          defaultGrams: 100,
+          per100g: { calories: 130, protein: 28, carbs: 0, fat: 1, fiber: 0 },
+          createdAt: '2026-08-01T00:00:00.000Z',
+        },
+      ],
+    });
+
+    render(
+      <MemoryRouter initialEntries={['/meal/shawarma-1/item/meat']}>
+        <Routes>
+          <Route
+            path="/meal/:mealId/item/:itemId"
+            element={<FoodItemEditPage />}
+          />
+        </Routes>
+      </MemoryRouter>,
+    );
+
+    fireEvent.click(
+      await screen.findByRole('button', { name: 'Сохранить ингредиент' }),
+    );
+    expect(useSavedIngredientsStore.getState().isItemSaved('Мясо')).toBe(true);
+
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Заменить на сохранённый' }),
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Выбрать Тунец' }));
+
+    const meal = useDiaryStore.getState().meals[0];
+    const replaced = meal?.items.find((i) => i.id === 'meat');
+    expect(replaced?.name).toBe('Тунец');
+    expect(replaced?.calories).toBe(130);
+    expect(meal?.totalCalories).toBe(430);
+  });
+
+  it('recalculates calories when editing macros and scales macros when editing calories', async () => {
+    render(
+      <MemoryRouter initialEntries={['/meal/shawarma-1/item/meat']}>
+        <Routes>
+          <Route
+            path="/meal/:mealId/item/:itemId"
+            element={<FoodItemEditPage />}
+          />
+        </Routes>
+      </MemoryRouter>,
+    );
+
+    const protein = await screen.findByLabelText('Белки');
+    fireEvent.focus(protein);
+    fireEvent.change(protein, { target: { value: '40' } });
+    fireEvent.blur(protein);
+
+    let meat = useDiaryStore
+      .getState()
+      .meals[0]?.items.find((i) => i.id === 'meat');
+    // 40*4 + 4*4 + 28*9 = 160 + 16 + 252 = 428
+    expect(meat?.protein).toBe(40);
+    expect(meat?.calories).toBe(428);
+
+    const kcal = screen.getByLabelText('Калории');
+    fireEvent.focus(kcal);
+    fireEvent.change(kcal, { target: { value: '214' } });
+    fireEvent.blur(kcal);
+
+    meat = useDiaryStore
+      .getState()
+      .meals[0]?.items.find((i) => i.id === 'meat');
+    expect(meat?.calories).toBe(214);
+    expect(meat?.protein).toBe(20);
+    expect(meat?.carbs).toBe(2);
+    expect(meat?.fat).toBe(14);
   });
 });

@@ -70,7 +70,7 @@ function pickFiles(files: File[]): void {
   fireEvent.change(input, { target: { files } });
 }
 
-describe('AddFoodSheet gallery multi-select', () => {
+describe('AddFoodSheet gallery preview and comments', () => {
   beforeEach(() => {
     mocks.submitFood.mockReset();
     mocks.toastMessage.mockReset();
@@ -86,10 +86,15 @@ describe('AddFoodSheet gallery multi-select', () => {
     };
   });
 
-  it('submits one meal per photo, never images[]', () => {
+  it('submits one meal per photo without comment when user clicks submit', () => {
     renderSheet();
     const picked = fileList(3);
     pickFiles(picked);
+
+    expect(mocks.submitFood).not.toHaveBeenCalled();
+    expect(screen.getByText('Фото (1/3)')).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Отправить (3)' }));
 
     expect(mocks.submitFood).toHaveBeenCalledTimes(3);
     for (let i = 0; i < 3; i += 1) {
@@ -104,6 +109,48 @@ describe('AddFoodSheet gallery multi-select', () => {
     ).toBe(false);
   });
 
+  it('submits single gallery photo with comment in a single request', () => {
+    renderSheet();
+    const [photo] = fileList(1);
+    pickFiles([photo]);
+
+    expect(screen.getByText('Фото из галереи')).toBeInTheDocument();
+    const textarea = screen.getByPlaceholderText(/Комментарий к блюду/);
+    fireEvent.change(textarea, {
+      target: { value: '  гречка 200 г без масла  ' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Отправить' }));
+
+    expect(mocks.submitFood).toHaveBeenCalledTimes(1);
+    expect(mocks.submitFood).toHaveBeenCalledWith({
+      image: photo,
+      description: 'гречка 200 г без масла',
+    });
+  });
+
+  it('supports per-photo comments and removing a photo in multi-select preview', () => {
+    renderSheet();
+    const picked = fileList(2);
+    pickFiles(picked);
+
+    const firstBox = screen.getByPlaceholderText(/Комментарий к фото №1/);
+    fireEvent.change(firstBox, { target: { value: 'первое блюдо' } });
+
+    fireEvent.click(screen.getByRole('button', { name: 'Выбрать фото 2' }));
+    const secondBox = screen.getByPlaceholderText(/Комментарий к фото №2/);
+    fireEvent.change(secondBox, { target: { value: 'второе блюдо' } });
+
+    fireEvent.click(screen.getByRole('button', { name: 'Удалить фото 1' }));
+    expect(screen.getByText('Фото из галереи')).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Отправить' }));
+    expect(mocks.submitFood).toHaveBeenCalledTimes(1);
+    expect(mocks.submitFood).toHaveBeenCalledWith({
+      image: picked[1],
+      description: 'второе блюдо',
+    });
+  });
+
   it('caps at 10 and toasts', () => {
     renderSheet();
     pickFiles(fileList(11));
@@ -111,6 +158,7 @@ describe('AddFoodSheet gallery multi-select', () => {
     expect(mocks.toastMessage).toHaveBeenCalledWith(
       'Можно выбрать не больше 10 фото',
     );
+    fireEvent.click(screen.getByRole('button', { name: 'Отправить (10)' }));
     expect(mocks.submitFood).toHaveBeenCalledTimes(10);
   });
 
@@ -128,6 +176,7 @@ describe('AddFoodSheet gallery multi-select', () => {
     pickFiles(fileList(7));
 
     expect(mocks.toastMessage).toHaveBeenCalledWith('Хватило на 3 из 7');
+    fireEvent.click(screen.getByRole('button', { name: 'Отправить (3)' }));
     expect(mocks.submitFood).toHaveBeenCalledTimes(3);
   });
 

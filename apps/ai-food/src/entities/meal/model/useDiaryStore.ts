@@ -57,6 +57,15 @@ interface DiaryState {
     itemId: string,
     patch: Partial<FoodItem>,
   ) => void;
+  addMealItem: (
+    mealId: string,
+    item: Omit<FoodItem, 'id'> & { id?: string },
+  ) => void;
+  replaceMealItem: (
+    mealId: string,
+    itemId: string,
+    replacement: Omit<FoodItem, 'id'>,
+  ) => void;
   removeMealItem: (mealId: string, itemId: string) => void;
   updateMealNutrition: (mealId: string, nutrition: MealNutritionPatch) => void;
   /** Scale KBJU/grams by portions ratio (ate more/less). */
@@ -151,6 +160,90 @@ export const useDiaryStore = create<DiaryState>()(
             // Editing item grams updates that item's share and dish totalGrams
             ...(safePatch.grams !== undefined
               ? { totalGrams: sumItemGrams(items) }
+              : {}),
+          });
+          return { meals };
+        }),
+      addMealItem: (mealId, itemInput) =>
+        set((state) => {
+          const mealIndex = state.meals.findIndex((m) => m.id === mealId);
+          if (mealIndex === -1) return state;
+
+          const meal = state.meals[mealIndex];
+          const id =
+            itemInput.id?.trim() ||
+            (typeof crypto !== 'undefined' && 'randomUUID' in crypto
+              ? crypto.randomUUID()
+              : `item-${Date.now()}`);
+          const safe = sanitizeFoodItemPatch({
+            calories: itemInput.calories,
+            protein: itemInput.protein,
+            carbs: itemInput.carbs,
+            fat: itemInput.fat,
+            fiber: itemInput.fiber,
+            grams: itemInput.grams,
+          });
+          const nextItem: FoodItem = {
+            id,
+            name: itemInput.name.trim() || 'Ингредиент',
+            calories: safe.calories ?? 0,
+            protein: safe.protein ?? 0,
+            carbs: safe.carbs ?? 0,
+            fat: safe.fat ?? 0,
+            fiber: safe.fiber ?? 0,
+            grams: safe.grams ?? 100,
+          };
+          const items = [...meal.items, nextItem];
+          const gramsSum = sumItemGrams(items);
+          const meals = [...state.meals];
+          meals[mealIndex] = withClientClock({
+            ...meal,
+            items,
+            totalCalories: sumItemCalories(items),
+            ...(meal.totalGrams !== undefined || gramsSum > 0
+              ? { totalGrams: gramsSum }
+              : {}),
+          });
+          return { meals };
+        }),
+      replaceMealItem: (mealId, itemId, replacement) =>
+        set((state) => {
+          const mealIndex = state.meals.findIndex((m) => m.id === mealId);
+          if (mealIndex === -1) return state;
+
+          const meal = state.meals[mealIndex];
+          const itemIndex = meal.items.findIndex((i) => i.id === itemId);
+          if (itemIndex === -1) return state;
+
+          const safe = sanitizeFoodItemPatch({
+            calories: replacement.calories,
+            protein: replacement.protein,
+            carbs: replacement.carbs,
+            fat: replacement.fat,
+            fiber: replacement.fiber,
+            grams: replacement.grams,
+          });
+          const nextItem: FoodItem = {
+            id: itemId,
+            name: replacement.name.trim() || 'Ингредиент',
+            calories: safe.calories ?? 0,
+            protein: safe.protein ?? 0,
+            carbs: safe.carbs ?? 0,
+            fat: safe.fat ?? 0,
+            fiber: safe.fiber ?? 0,
+            grams: safe.grams ?? 100,
+          };
+          const items = meal.items.map((item, i) =>
+            i === itemIndex ? nextItem : item,
+          );
+          const gramsSum = sumItemGrams(items);
+          const meals = [...state.meals];
+          meals[mealIndex] = withClientClock({
+            ...meal,
+            items,
+            totalCalories: sumItemCalories(items),
+            ...(meal.totalGrams !== undefined || gramsSum > 0
+              ? { totalGrams: gramsSum }
               : {}),
           });
           return { meals };

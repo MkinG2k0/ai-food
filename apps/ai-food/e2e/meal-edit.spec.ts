@@ -1,4 +1,5 @@
 import { test, expect, dismissBlockingSheets } from './fixtures/test';
+import { TEST_IMAGE_PATH } from './fixtures/photo';
 
 
 
@@ -240,13 +241,76 @@ test.describe('meal edit', () => {
     await page.getByRole('button', { name: 'Пересчитать' }).click();
 
     await expect(page.getByText('Приём обновлён')).toBeVisible({
-
       timeout: 15_000,
-
     });
-
   });
 
+  test('редактирование названия блюда сохраняется после перезагрузки', async ({
+    editableMealPage: page,
+  }) => {
+    await page.getByRole('button', { name: 'Редактировать название' }).click();
+    const input = page.getByLabel('Название блюда');
+    await input.fill('Домашний боул с рыбой');
+    await page.getByRole('button', { name: 'Сохранить название' }).click();
+
+    await expect(
+      page.getByRole('heading', { name: 'Домашний боул с рыбой' }),
+    ).toBeVisible();
+
+    await page.getByLabel('Назад').click();
+    await expect(page).toHaveURL('/');
+    await expect(page.getByText('Домашний боул с рыбой')).toBeVisible();
+
+    await page.reload();
+    await dismissBlockingSheets(page);
+    await expect(page.getByText('Домашний боул с рыбой')).toBeVisible();
+  });
+
+  test('добавление, замена и удаление фото блюда', async ({
+    editableMealPage: page,
+  }) => {
+    await page.getByRole('button', { name: 'Добавить фото' }).click();
+    await expect(
+      page.getByRole('heading', { name: 'Фото блюда' }),
+    ).toBeVisible();
+
+    await page
+      .getByLabel('Выбрать фото для добавления')
+      .setInputFiles(TEST_IMAGE_PATH);
+
+    await expect(page.getByText('Фото 1')).toBeVisible({ timeout: 15_000 });
+    await page.getByRole('button', { name: 'Закрыть' }).click();
+    await expect(
+      page.getByRole('heading', { name: 'Фото блюда' }),
+    ).toBeHidden();
+
+    await expect(
+      page.getByRole('button', { name: 'Изменить фото' }),
+    ).toBeVisible();
+
+    // Replace photo
+    await page.getByRole('button', { name: 'Изменить фото' }).click();
+    await page.getByRole('button', { name: 'Заменить фото 1' }).click();
+    await page
+      .getByLabel('Выбрать фото для замены')
+      .setInputFiles(TEST_IMAGE_PATH);
+    await expect(page.getByText('Фото обновлено')).toBeVisible({
+      timeout: 15_000,
+    });
+
+    // Delete photo
+    await page.getByRole('button', { name: 'Удалить фото 1' }).click();
+    await expect(
+      page.getByText('У этого блюда пока нет фото'),
+    ).toBeVisible();
+    await page.getByRole('button', { name: 'Закрыть' }).click();
+    await expect(
+      page.getByRole('heading', { name: 'Фото блюда' }),
+    ).toBeHidden();
+    await expect(
+      page.locator('#root').getByRole('button', { name: 'Добавить фото' }),
+    ).toBeVisible();
+  });
 });
 
 

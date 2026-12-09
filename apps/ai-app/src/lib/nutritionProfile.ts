@@ -13,8 +13,8 @@ const profileSchema = z.object({
   planStartDate: z
     .string()
     .regex(/^\d{4}-\d{2}-\d{2}$/)
-    .optional(),
-  planStartWeight: z.number().positive().optional(),
+    .nullish(),
+  planStartWeight: z.number().positive().nullish(),
 });
 
 const targetsSchema = z.object({
@@ -70,21 +70,33 @@ export const nutritionProfileBodySchema = z.object({
 
 export type NutritionProfilePayload = z.infer<typeof nutritionProfileBodySchema>;
 
+function stripNullishPlanStart(
+  payload: NutritionProfilePayload,
+): NutritionProfilePayload {
+  const { planStartDate, planStartWeight, ...restProfile } = payload.profile;
+  const profile = {
+    ...restProfile,
+    ...(planStartDate != null ? { planStartDate } : {}),
+    ...(planStartWeight != null ? { planStartWeight } : {}),
+  };
+  const base = { ...payload, profile };
+  if (base.micronutrientTargets === undefined) {
+    const { micronutrientTargets: _omit, ...rest } = base;
+    return rest;
+  }
+  return base;
+}
+
 export function parseNutritionProfile(
   value: unknown,
 ): NutritionProfilePayload | null {
   const parsed = nutritionProfileBodySchema.safeParse(value);
   if (!parsed.success) return null;
-  const data = parsed.data;
-  if (data.micronutrientTargets === undefined) {
-    const { micronutrientTargets: _omit, ...rest } = data;
-    return rest;
-  }
-  return data;
+  return stripNullishPlanStart(parsed.data);
 }
 
 export function serializeNutritionProfile(
   payload: NutritionProfilePayload,
 ): NutritionProfilePayload {
-  return nutritionProfileBodySchema.parse(payload);
+  return stripNullishPlanStart(nutritionProfileBodySchema.parse(payload));
 }

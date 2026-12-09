@@ -575,4 +575,52 @@ describe('useDiaryStore', () => {
     expect(meal.totalCalories).toBe(1000);
     expect(meal.items[0].calories).toBe(400);
   });
+
+  it('addMealItem appends item and updates totalCalories and totalGrams', async () => {
+    const { result } = renderHook(() => useDiaryStore());
+    await act(async () => {
+      result.current.addMeal({ ...multiItemMeal, totalGrams: 200 });
+      result.current.addMealItem('m1', {
+        name: 'Cheese',
+        calories: 120,
+        protein: 8,
+        carbs: 1,
+        fat: 9,
+        fiber: 0,
+        grams: 30,
+      });
+    });
+    const meal = result.current.meals[0];
+    expect(meal.items).toHaveLength(3);
+    expect(meal.items[2].name).toBe('Cheese');
+    expect(meal.items[2].id).toBeTruthy();
+    expect(meal.totalCalories).toBe(620);
+    expect(meal.totalGrams).toBe(230);
+  });
+
+  it('replaceMealItem replaces target item keeping its id and recalculates totals', async () => {
+    const { result } = renderHook(() => useDiaryStore());
+    await act(async () => {
+      result.current.addMeal({ ...multiItemMeal, totalGrams: 200 });
+      result.current.replaceMealItem('m1', 'a', {
+        name: 'Wholegrain Bun',
+        calories: 160,
+        protein: 7,
+        carbs: 30,
+        fat: 2,
+        fiber: 5,
+        grams: 70,
+      });
+    });
+    const meal = result.current.meals[0];
+    expect(meal.items).toHaveLength(2);
+    expect(meal.items[0]).toMatchObject({
+      id: 'a',
+      name: 'Wholegrain Bun',
+      calories: 160,
+      grams: 70,
+    });
+    expect(meal.totalCalories).toBe(460);
+    expect(meal.totalGrams).toBe(190);
+  });
 });

@@ -7,14 +7,17 @@ import { ImageIcon, PenLine, X, Zap, ZapOff } from 'lucide-react';
 import { toast } from 'sonner';
 import {
   BarcodeProductConfirm,
+  CustomBarcodeForm,
   LiveBarcodeScan,
   NativeMlKitBarcodeScan,
+  OffProductError,
   detectBarcodeInFile,
   detectBarcodeInVideo,
   detectBarcodeInVideoWithMlKit,
   getOffProductErrorMessage,
   isNativeMlKitBarcodeAvailable,
   normalizeBarcode,
+  useCustomBarcodesStore,
   useProductByBarcode,
   useSaveBarcodeMeal,
 } from '@/features/scan-barcode';
@@ -26,7 +29,12 @@ import {
   runMealAnalyzeWithFile,
   useSaveMeal,
 } from '@/features/save-meal';
-import { TextareaWithVoice, Button, SubpageShell } from '@/shared/ui';
+import {
+  BottomSheet,
+  Button,
+  SubpageShell,
+  TextareaWithVoice,
+} from '@/shared/ui';
 import {
   AI_IMAGE_MAX_SIDE,
   appDebugLog,
@@ -62,9 +70,16 @@ export function ScanPage() {
    */
   const [nativeCaptureOnly, setNativeCaptureOnly] = useState(false);
   const [pendingPhoto, setPendingPhoto] = useState<File | null>(null);
+  const [pendingSource, setPendingSource] = useState<'camera' | 'gallery'>(
+    'camera',
+  );
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
   const [description, setDescription] = useState('');
   const [lookupCode, setLookupCode] = useState<string | null>(null);
+  const [notFoundCode, setNotFoundCode] = useState<string | null>(null);
+  const [editingCustomCode, setEditingCustomCode] = useState<string | null>(null);
+  const [manualBarcodeOpen, setManualBarcodeOpen] = useState(false);
+  const [manualBarcodeInput, setManualBarcodeInput] = useState('');
   const [savingBarcode, setSavingBarcode] = useState(false);
   const [capturing, setCapturing] = useState(false);
   /** Native Android ML Kit path; false on web / unsupported. Resolved once. */
@@ -79,6 +94,7 @@ export function ScanPage() {
   const submitFood = useSaveMeal();
   const queryClient = useQueryClient();
   const saveBarcodeMeal = useSaveBarcodeMeal();
+  const getLocalBarcode = useCustomBarcodesStore((s) => s.getByCode);
   const { data, error, isFetching, isSuccess, isError } =
     useProductByBarcode(lookupCode);
 
@@ -90,7 +106,12 @@ export function ScanPage() {
    * Native ML Kit decodes frames from the same stream — no fullscreen startScan.
    * When preview is unavailable (nativeCaptureOnly), still show the scan chrome.
    */
-  const cameraActive = !pendingPhoto && !showBarcodeConfirm && !nativeCaptureOnly;
+  const cameraActive =
+    !pendingPhoto &&
+    !showBarcodeConfirm &&
+    !notFoundCode &&
+    !editingCustomCode &&
+    !nativeCaptureOnly;
 
   useEffect(() => {
     let cancelled = false;
@@ -289,9 +310,21 @@ export function ScanPage() {
 
   useEffect(() => {
     if (!isError || !error) return;
+    const isMissingProduct =
+      error instanceof OffProductError
+        ? error.code === 'NOT_FOUND' || error.code === 'NO_NUTRITION'
+        : (error as { code?: unknown }).code === 'NOT_FOUND' ||
+          (error as { code?: unknown }).code === 'NO_NUTRITION';
+
+    if (isMissingProduct && lookupCode) {
+      setNotFoundCode(lookupCode);
+      setLookupCode(null);
+      return;
+    }
+
     toast.error(getOffProductErrorMessage(error));
     setLookupCode(null);
-  }, [isError, error]);
+  }, [isError, error, lookupCode]);
 
   const handleClose = () => {
     stopStream();
@@ -303,6 +336,9 @@ export function ScanPage() {
     captureLockRef.current.unlock();
     setCapturing(false);
     setLookupCode(null);
+    setNotFoundCode(null);
+    setEditingCustomCode(null);
+    setManualBarcodeOpen(false);
     setPendingPhoto(null);
     setDescription('');
     setPreviewUrl((prev) => {
@@ -326,15 +362,13 @@ export function ScanPage() {
     }
   };
 
-  const acceptFoodFile = (file: File) => {
-    stopStream();
-    void submitFood({ image: file });
-    navigate('/');
-  };
-
-  const beginPendingDescription = (file: File) => {
+  const beginPendingDescription = (
+    file: File,
+    source: 'camera' | 'gallery' = 'camera',
+  ) => {
     stopStream();
     setPendingPhoto(file);
+    setPendingSource(source);
     setPreviewUrl((prev) => {
       if (prev) URL.revokeObjectURL(prev);
       return URL.createObjectURL(file);
@@ -514,20 +548,20 @@ export function ScanPage() {
       return;
     }
 
-    setCapturing(true);
-    acceptFoodFile(file);
+    beginPendingDescription(file, 'gallery');
   };
 
   const handleSubmitFood = () => {
-    if (!pendingPhoto || !description.trim()) return;
-    const image = pendingPhoto;
+    if (!pendingPhoto) return;
     const text = description.trim();
+    if (pendingSource === 'camera' && !text) return;
+    const image = pendingPhoto;
     setPendingPhoto(null);
     setPreviewUrl((prev) => {
       if (prev) URL.revokeObjectURL(prev);
       return null;
     });
-    void submitFood({ image, description: text });
+    void submitFood(text ? { image, description: text } : { image });
     navigate('/');
   };
 
@@ -549,6 +583,77 @@ export function ScanPage() {
     }
   };
 
+  if (editingCustomCode) {
+    const initialProduct = getLocalBarcode(editingCustomCode);
+    return (
+      <SubpageShell
+        title={initialProduct ? 'Редактировать продукт' : 'Новый продукт'}
+        onBack={() => setEditingCustomCode(null)}
+        mainClassName="flex flex-col pb-safe"
+      >
+        <CustomBarcodeForm
+          code={editingCustomCode}
+          initialProduct={initialProduct}
+          onSaved={(saved) => {
+            setEditingCustomCode(null);
+            setNotFoundCode(null);
+            setLookupCode(saved.code);
+            toast.success('Локальный продукт сохранён');
+          }}
+          onCancel={() => setEditingCustomCode(null)}
+          onDeleted={() => {
+            setEditingCustomCode(null);
+            setLookupCode(null);
+            toast.success('Локальный продукт удалён');
+          }}
+        />
+      </SubpageShell>
+    );
+  }
+
+  if (notFoundCode) {
+    return (
+      <SubpageShell
+        title="Продукт не найден"
+        onBack={() => setNotFoundCode(null)}
+        mainClassName="flex flex-col justify-between gap-6 pb-safe"
+      >
+        <div className="space-y-3 pt-4 text-center">
+          <p className="inline-block rounded-lg border border-border bg-muted/50 px-3 py-1 font-mono text-sm">
+            {notFoundCode}
+          </p>
+          <h2 className="text-lg font-semibold text-foreground">
+            Штрихкод отсутствует в базе
+          </h2>
+          <p className="text-sm text-muted-foreground">
+            Вы можете создать локальную карточку продукта с КБЖУ для этого
+            штрихкода и сразу добавить её в дневник.
+          </p>
+        </div>
+
+        <div className="flex flex-col gap-3">
+          <Button
+            className="w-full bg-emerald-600 text-white hover:bg-emerald-700"
+            onClick={() => {
+              const code = notFoundCode;
+              setNotFoundCode(null);
+              setEditingCustomCode(code);
+            }}
+          >
+            Создать продукт
+          </Button>
+          <Button
+            variant="outline"
+            className="w-full"
+            onClick={() => setNotFoundCode(null)}
+          >
+            Сканировать другой
+          </Button>
+        </div>
+      </SubpageShell>
+    );
+  }
+
   if (showBarcodeConfirm && data) {
     return (
       <SubpageShell
@@ -560,6 +665,9 @@ export function ScanPage() {
           product={data}
           onConfirm={handleConfirmBarcode}
           onCancel={() => setLookupCode(null)}
+          onEdit={
+            data.isLocal ? () => setEditingCustomCode(data.code) : undefined
+          }
           saving={savingBarcode}
         />
       </SubpageShell>
@@ -569,7 +677,9 @@ export function ScanPage() {
   if (pendingPhoto && previewUrl) {
     return (
       <SubpageShell
-        title="Камера + Описание"
+        title={
+          pendingSource === 'gallery' ? 'Фото + Описание' : 'Камера + Описание'
+        }
         onBack={() => {
           captureLockRef.current.unlock();
           setCapturing(false);
@@ -588,7 +698,11 @@ export function ScanPage() {
           className="h-48 w-full rounded-xl object-cover"
         />
         <TextareaWithVoice
-          placeholder="Напр.: куриный салат с рисом, без соуса"
+          placeholder={
+            pendingSource === 'gallery'
+              ? 'Комментарий (необязательно), напр.: куриный салат, без соуса'
+              : 'Напр.: куриный салат с рисом, без соуса'
+          }
           value={description}
           onChange={(e) => setDescription(e.target.value)}
           className="min-h-28 resize-none"
@@ -597,7 +711,7 @@ export function ScanPage() {
         <Button
           className="w-full bg-emerald-600 text-white hover:bg-emerald-700"
           onClick={handleSubmitFood}
-          disabled={!description.trim()}
+          disabled={pendingSource === 'camera' && !description.trim()}
         >
           Отправить
         </Button>
@@ -736,19 +850,28 @@ export function ScanPage() {
         </div>
 
         <div className="flex w-full max-w-sm flex-col items-center gap-10">
-          <button
-            type="button"
-            onClick={() => void handlePenCapture()}
-            disabled={mode === 'barcode' || Boolean(cameraError) || capturing}
-            aria-hidden={mode === 'barcode'}
-            className={cn(
-              'flex h-12 w-12 items-center justify-center rounded-full bg-white text-black disabled:opacity-40',
-              mode === 'barcode' && 'invisible pointer-events-none',
-            )}
-            aria-label="Сфотографировать с описанием"
-          >
-            <PenLine className="h-6 w-6" />
-          </button>
+          {mode === 'barcode' ? (
+            <button
+              type="button"
+              onClick={() => {
+                setManualBarcodeInput('');
+                setManualBarcodeOpen(true);
+              }}
+              className="flex h-12 items-center justify-center rounded-full bg-white/95 px-5 text-sm font-medium text-black shadow-sm"
+            >
+              Ввести код
+            </button>
+          ) : (
+            <button
+              type="button"
+              onClick={() => void handlePenCapture()}
+              disabled={Boolean(cameraError) || capturing}
+              className="flex h-12 w-12 items-center justify-center rounded-full bg-white text-black disabled:opacity-40"
+              aria-label="Сфотографировать с описанием"
+            >
+              <PenLine className="h-6 w-6" />
+            </button>
+          )}
 
           <div className="flex w-full items-center justify-between">
             <button
@@ -808,6 +931,56 @@ export function ScanPage() {
         className="hidden"
         aria-label="Выбор из галереи"
       />
+
+      <BottomSheet
+        open={manualBarcodeOpen}
+        onClose={() => setManualBarcodeOpen(false)}
+      >
+        <form
+          className="w-full space-y-4 px-2 py-2"
+          onSubmit={(e) => {
+            e.preventDefault();
+            const normalized = normalizeBarcode(manualBarcodeInput);
+            if (normalized.length < 8) {
+              toast.message('Введите минимум 8 цифр штрихкода');
+              return;
+            }
+            setManualBarcodeOpen(false);
+            acceptBarcodeCode(normalized);
+          }}
+        >
+          <h2 className="text-lg font-semibold text-foreground">
+            Ввести штрихкод
+          </h2>
+          <input
+            type="text"
+            inputMode="numeric"
+            placeholder="Напр.: 4601234567890"
+            aria-label="Штрихкод"
+            value={manualBarcodeInput}
+            onChange={(e) => setManualBarcodeInput(e.target.value)}
+            className="w-full rounded-md border border-input bg-background px-3 py-2 text-base tabular-nums ring-offset-background focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            autoFocus
+          />
+          <div className="flex gap-3">
+            <Button
+              type="button"
+              variant="outline"
+              className="flex-1"
+              onClick={() => setManualBarcodeOpen(false)}
+            >
+              Отмена
+            </Button>
+            <Button
+              type="submit"
+              className="flex-1 bg-emerald-600 text-white hover:bg-emerald-700"
+              disabled={normalizeBarcode(manualBarcodeInput).length < 8}
+            >
+              Найти
+            </Button>
+          </div>
+        </form>
+      </BottomSheet>
     </div>
   );
 }

@@ -12,6 +12,8 @@ interface WeightTrendChartProps {
   interactive?: boolean;
   /** Tap a fact point (own stats) — not fired for ideal/plan points. */
   onPointSelect?: (point: WeightChartPoint) => void;
+  /** Currently selected point id for visual highlight. */
+  selectedPointId?: string | null;
 }
 
 const VB_W = 320;
@@ -21,7 +23,15 @@ const PLAN_STROKE = 'hsl(215 20% 45%)';
 const FACT_STROKE = 'hsl(160 84% 39%)';
 /** Inclusive day span matching WEIGHT_VIEW_DAYS (30). */
 const WEIGHT_VIEW_SPAN_DAYS = 30;
-const HIT_RADIUS = 16;
+const HIT_RADIUS = 22;
+const PAN_LOCK_PX = 12;
+
+function toLocalYmdKey(date: Date): string {
+  const y = date.getFullYear();
+  const m = String(date.getMonth() + 1).padStart(2, '0');
+  const d = String(date.getDate()).padStart(2, '0');
+  return `${y}-${m}-${d}`;
+}
 
 function niceWeightDomain(values: number[]): { min: number; max: number } {
   if (values.length === 0) return { min: 50, max: 90 };
@@ -82,6 +92,7 @@ export function WeightTrendChart({
   onPanDays,
   interactive = true,
   onPointSelect,
+  selectedPointId = null,
 }: WeightTrendChartProps) {
   const gradId = useId();
   const plotW = VB_W - PAD.left - PAD.right;
@@ -93,6 +104,8 @@ export function WeightTrendChart({
     locked: boolean | null;
     accDx: number;
   } | null>(null);
+  const pointerSelectedRef = useRef(false);
+  const didPanRef = useRef(false);
 
   const { min, max, ticks, pathD, areaD, mapped, idealMapped, idealPathD, goalY } =
     useMemo(() => {
@@ -177,6 +190,8 @@ export function WeightTrendChart({
 
   function onPointerDown(e: PointerEvent<SVGSVGElement>) {
     if (!canPan && !canSelect) return;
+    pointerSelectedRef.current = false;
+    didPanRef.current = false;
     pointerRef.current = {
       id: e.pointerId,
       x: e.clientX,
@@ -193,12 +208,13 @@ export function WeightTrendChart({
     const dx = e.clientX - st.x;
     const dy = e.clientY - st.y;
     if (st.locked === null) {
-      if (Math.abs(dx) < 8 && Math.abs(dy) < 8) return;
+      if (Math.abs(dx) < PAN_LOCK_PX && Math.abs(dy) < PAN_LOCK_PX) return;
       st.locked = Math.abs(dx) > Math.abs(dy);
       if (!st.locked) {
         pointerRef.current = null;
         return;
       }
+      didPanRef.current = true;
     }
     if (!st.locked) return;
     e.preventDefault();
@@ -233,6 +249,7 @@ export function WeightTrendChart({
           }
         }
         if (best) {
+          pointerSelectedRef.current = true;
           onPointSelect({
             date: best.date,
             kg: best.kg,
@@ -345,17 +362,30 @@ export function WeightTrendChart({
               />
             )}
 
-            {mapped.map((p) => (
-              <circle
-                key={p.id ?? p.date.toISOString()}
-                cx={p.x}
-                cy={p.y}
-                r={3.5}
-                fill={FACT_STROKE}
-                stroke="white"
-                strokeWidth={1.5}
-              />
-            ))}
+            {mapped.map((p) => {
+              const isSelected = Boolean(p.id && p.id === selectedPointId);
+              return (
+                <g key={p.id ?? p.date.toISOString()}>
+                  {isSelected && (
+                    <circle
+                      cx={p.x}
+                      cy={p.y}
+                      r={8}
+                      fill={FACT_STROKE}
+                      fillOpacity={0.18}
+                    />
+                  )}
+                  <circle
+                    cx={p.x}
+                    cy={p.y}
+                    r={isSelected ? 5 : 3.5}
+                    fill={FACT_STROKE}
+                    stroke="white"
+                    strokeWidth={1.5}
+                  />
+                </g>
+              );
+            })}
 
             {canSelect &&
               mapped.map(
@@ -367,7 +397,36 @@ export function WeightTrendChart({
                       cy={p.y}
                       r={HIT_RADIUS}
                       fill="transparent"
-                      className="cursor-pointer"
+                      className="cursor-pointer outline-none"
+                      role="button"
+                      tabIndex={0}
+                      data-testid={`weight-point-${toLocalYmdKey(p.date)}`}
+                      aria-label={`Вес ${p.kg.toFixed(1)} кг, ${formatAxisDay(p.date)}`}
+                      onClick={() => {
+                        if (pointerSelectedRef.current) {
+                          pointerSelectedRef.current = false;
+                          return;
+                        }
+                        if (didPanRef.current) {
+                          didPanRef.current = false;
+                          return;
+                        }
+                        onPointSelect?.({
+                          date: p.date,
+                          kg: p.kg,
+                          id: p.id,
+                        });
+                      }}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter' || e.key === ' ') {
+                          e.preventDefault();
+                          onPointSelect?.({
+                            date: p.date,
+                            kg: p.kg,
+                            id: p.id,
+                          });
+                        }
+                      }}
                     />
                   ),
               )}

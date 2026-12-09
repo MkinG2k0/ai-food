@@ -98,6 +98,84 @@ describe('useWeightStore', () => {
       { id: 'w1', clientUpdatedAt: '2026-08-13T12:00:00.000Z' },
     ]);
   });
+
+  it('addEntry records tombstone when overwriting an existing entry on the same day', () => {
+    useWeightStore.setState({
+      entries: [
+        {
+          id: 'w-old',
+          date: '2026-08-13',
+          kg: 70,
+          clientUpdatedAt: '2026-08-13T08:00:00.000Z',
+        },
+      ],
+      pendingDeletes: [],
+    });
+
+    useWeightStore.getState().addEntry(71.4, new Date(2026, 7, 13, 12));
+
+    const { entries, pendingDeletes } = useWeightStore.getState();
+    expect(entries).toHaveLength(1);
+    expect(entries[0].kg).toBe(71.4);
+    expect(entries[0].id).not.toBe('w-old');
+    expect(pendingDeletes.map((d) => d.id)).toEqual(['w-old']);
+  });
+
+  it('updateEntry updates kg and date on an existing entry', () => {
+    useWeightStore.setState({
+      entries: [
+        {
+          id: 'w1',
+          date: '2026-08-13',
+          kg: 70,
+          clientUpdatedAt: '2026-08-13T08:00:00.000Z',
+        },
+        {
+          id: 'w2',
+          date: '2026-08-15',
+          kg: 71,
+          clientUpdatedAt: '2026-08-15T08:00:00.000Z',
+        },
+      ],
+      pendingDeletes: [],
+    });
+
+    useWeightStore.getState().updateEntry('w2', 69.5, new Date(2026, 7, 10, 12));
+
+    const { entries, pendingDeletes } = useWeightStore.getState();
+    expect(entries.map((e) => ({ id: e.id, date: e.date, kg: e.kg }))).toEqual([
+      { id: 'w2', date: '2026-08-10', kg: 69.5 },
+      { id: 'w1', date: '2026-08-13', kg: 70 },
+    ]);
+    expect(pendingDeletes).toEqual([]);
+  });
+
+  it('updateEntry moves entry onto an occupied date and tombstones the replaced entry', () => {
+    useWeightStore.setState({
+      entries: [
+        {
+          id: 'w1',
+          date: '2026-08-13',
+          kg: 70,
+          clientUpdatedAt: '2026-08-13T08:00:00.000Z',
+        },
+        {
+          id: 'w2',
+          date: '2026-08-15',
+          kg: 71,
+          clientUpdatedAt: '2026-08-15T08:00:00.000Z',
+        },
+      ],
+      pendingDeletes: [],
+    });
+
+    useWeightStore.getState().updateEntry('w2', 69.8, new Date(2026, 7, 13, 12));
+
+    const { entries, pendingDeletes } = useWeightStore.getState();
+    expect(entries).toHaveLength(1);
+    expect(entries[0]).toMatchObject({ id: 'w2', date: '2026-08-13', kg: 69.8 });
+    expect(pendingDeletes.map((d) => d.id)).toEqual(['w1']);
+  });
 });
 
 describe('latestWeightKg', () => {

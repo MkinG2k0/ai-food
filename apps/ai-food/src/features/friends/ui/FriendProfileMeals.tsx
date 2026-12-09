@@ -1,14 +1,18 @@
 import { useEffect, useRef, useState } from 'react';
-import { ChevronRight } from 'lucide-react';
+import { useNavigate } from 'react-router-dom';
+import { ChevronRight, Copy, Loader2 } from 'lucide-react';
+import { toast } from 'sonner';
 import { localDateKey } from '@/entities/streak';
 import { fetchFriendMealPhotoBlobApi } from '@/shared/lib';
 import {
+  Button,
   ImageLightbox,
   ProgressRings,
   RING_COLORS,
   type KbjuRingKey,
 } from '@/shared/ui';
 import type { FriendProfileMeal } from '../api/friendsApi';
+import { copyFriendMealToDiary } from '../model/copyFriendMeal';
 import { mealDaypartUi } from '../model/mealDaypart';
 import { useFriendMealPhoto } from '../model/useFriendMealPhoto';
 import {
@@ -268,8 +272,10 @@ export function FriendProfileMeals({
   targets,
   friendUserId,
 }: FriendProfileMealsProps) {
+  const navigate = useNavigate();
   const [sheetDay, setSheetDay] = useState<FriendDayGoal | null>(null);
   const [sheetOpen, setSheetOpen] = useState(false);
+  const [copyingMealId, setCopyingMealId] = useState<string | null>(null);
   const [lightboxOpen, setLightboxOpen] = useState(false);
   const [lightboxSrcs, setLightboxSrcs] = useState<string[]>([]);
   const extraLightboxUrlsRef = useRef<string[]>([]);
@@ -315,6 +321,24 @@ export function FriendProfileMeals({
         setLightboxSrcs([firstSrc, ...urls]);
       }
     });
+  };
+
+  const handleCopyMeal = async (meal: FriendProfileMeal) => {
+    if (copyingMealId === meal.id) return;
+    setCopyingMealId(meal.id);
+    try {
+      const copied = await copyFriendMealToDiary(meal, friendUserId);
+      toast.success('Блюдо скопировано в дневник', {
+        action: {
+          label: 'Открыть',
+          onClick: () => navigate(`/meal/${copied.id}`),
+        },
+      });
+    } catch {
+      toast.error('Не удалось скопировать блюдо');
+    } finally {
+      setCopyingMealId((cur) => (cur === meal.id ? null : cur));
+    }
   };
 
   if (meals.length === 0) {
@@ -392,9 +416,27 @@ export function FriendProfileMeals({
                     onOpenPhoto={(firstSrc) => handleOpenPhoto(meal, firstSrc)}
                   />
                   <div className="flex min-w-0 flex-1 flex-col justify-between gap-0.5 py-0.5">
-                    <p className="truncate text-sm font-medium">
-                      {meal.name?.trim() || 'Приём пищи'}
-                    </p>
+                    <div className="flex items-start justify-between gap-2">
+                      <p className="min-w-0 flex-1 truncate text-sm font-medium">
+                        {meal.name?.trim() || 'Приём пищи'}
+                      </p>
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="icon"
+                        className="h-7 w-7 shrink-0 text-muted-foreground hover:text-foreground"
+                        disabled={copyingMealId === meal.id}
+                        aria-label={`Скопировать блюдо ${meal.name?.trim() || 'Приём пищи'} себе`}
+                        title="Скопировать себе"
+                        onClick={() => void handleCopyMeal(meal)}
+                      >
+                        {copyingMealId === meal.id ? (
+                          <Loader2 className="h-4 w-4 animate-spin" />
+                        ) : (
+                          <Copy className="h-4 w-4" />
+                        )}
+                      </Button>
+                    </div>
                     <MacroPills
                       calories={meal.totalCalories}
                       protein={meal.protein}

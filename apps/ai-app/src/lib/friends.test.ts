@@ -345,6 +345,95 @@ describe('buildFriendProfile', () => {
       buildFriendProfile({ user: { findUnique } } as never, 'missing'),
     ).resolves.toBeNull();
   });
+
+  it('includes full meal items, portions, totalGrams, foodType and micronutrients for copying', async () => {
+    const findUnique = vi.fn().mockResolvedValue({
+      id: 'friend-1',
+      firstName: 'Friend',
+      username: 'friend_user',
+      clientStreak: null,
+      goalKg: null,
+      nutritionProfile: null,
+      clientSettings: { sharePhotosToFriends: false },
+    });
+    const mealFindMany = vi.fn().mockResolvedValue([
+      {
+        id: 'm-full',
+        timestamp: new Date('2026-08-20T12:00:00.000Z'),
+        name: 'Боул с лососем',
+        items: [
+          {
+            id: 'i-1',
+            name: 'Лосось',
+            calories: 250,
+            protein: 24,
+            carbs: 0,
+            fat: 17,
+            fiber: 0,
+            grams: 120,
+          },
+          {
+            id: 'i-2',
+            name: 'Рис',
+            calories: 200,
+            protein: 4,
+            carbs: 44,
+            fat: 1,
+            fiber: 1,
+            grams: 150,
+          },
+        ],
+        totalCalories: 450,
+        portions: 1,
+        totalGrams: 270,
+        foodType: 'bowl',
+        micronutrients: [{ id: 'vitaminD', amount: 12, unit: 'µg' }],
+        imageUri: null,
+        imageUris: null,
+      },
+    ]);
+    const weightFindFirst = vi.fn().mockResolvedValue(null);
+    const weightFindMany = vi.fn().mockResolvedValue([]);
+
+    const profile = await buildFriendProfile(
+      {
+        user: { findUnique },
+        meal: { findMany: mealFindMany },
+        weightEntry: { findFirst: weightFindFirst, findMany: weightFindMany },
+      } as never,
+      'friend-1',
+    );
+
+    expect(profile?.meals[0]).toMatchObject({
+      id: 'm-full',
+      name: 'Боул с лососем',
+      totalCalories: 450,
+      portions: 1,
+      totalGrams: 270,
+      foodType: 'bowl',
+      micronutrients: [{ id: 'vitaminD', amount: 12, unit: 'µg' }],
+      items: [
+        {
+          name: 'Лосось',
+          calories: 250,
+          protein: 24,
+          carbs: 0,
+          fat: 17,
+          fiber: 0,
+          grams: 120,
+        },
+        {
+          name: 'Рис',
+          calories: 200,
+          protein: 4,
+          carbs: 44,
+          fat: 1,
+          fiber: 1,
+          grams: 150,
+        },
+      ],
+    });
+  });
 });
 
 describe('parseSharePhotosToFriends', () => {

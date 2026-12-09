@@ -37,6 +37,68 @@ export function parseNutrientInput(raw: string): number {
   return sanitizeNutrient(Number(raw.replace(',', '.')));
 }
 
+/** Standard Atwater calories from macros (4 kcal/g protein & carbs, 9 kcal/g fat). */
+export function caloriesFromMacros(
+  macros: Pick<PortionNutrients, 'protein' | 'carbs' | 'fat'>,
+): number {
+  return sanitizeNutrient(
+    macros.protein * 4 + macros.carbs * 4 + macros.fat * 9,
+  );
+}
+
+/**
+ * Bidirectional KBJU recalculation when editing a single nutrient field:
+ * - Editing protein/carbs/fat recalculates calories via Atwater (4/4/9).
+ * - Editing calories scales existing macros proportionally (if any macro > 0).
+ * - Editing fiber updates only fiber.
+ */
+export function recalculateNutrientsOnEdit(
+  current: PortionNutrients,
+  field: NutrientKey,
+  rawValue: number,
+): PortionNutrients {
+  const value = sanitizeNutrient(rawValue);
+  if (field === 'fiber') {
+    return { ...current, fiber: value };
+  }
+
+  if (field === 'protein' || field === 'carbs' || field === 'fat') {
+    const hadMacros =
+      current.protein > 0 || current.carbs > 0 || current.fat > 0;
+    const next: PortionNutrients = { ...current, [field]: value };
+    const macroCalories = caloriesFromMacros(next);
+    // If the user entered calories first while macros were all 0 (e.g. reading a label
+    // left-to-right: 500 kcal, then 5g protein), keep their calories unless macros exceed it.
+    if (!hadMacros && current.calories > 0 && macroCalories <= current.calories) {
+      next.calories = current.calories;
+    } else {
+      next.calories = macroCalories;
+    }
+    return next;
+  }
+
+  const hasMacros =
+    current.protein > 0 || current.carbs > 0 || current.fat > 0;
+  if (!hasMacros) {
+    return { ...current, calories: value };
+  }
+
+  const baseCalories =
+    current.calories > 0 ? current.calories : caloriesFromMacros(current);
+  if (baseCalories <= 0) {
+    return { ...current, calories: value };
+  }
+
+  const ratio = value / baseCalories;
+  return {
+    calories: value,
+    protein: sanitizeNutrient(current.protein * ratio),
+    carbs: sanitizeNutrient(current.carbs * ratio),
+    fat: sanitizeNutrient(current.fat * ratio),
+    fiber: sanitizeNutrient(current.fiber * ratio),
+  };
+}
+
 /** Absolute portion nutrients from per-100g density × grams. */
 export function nutrientsFromPer100(
   per100: PortionNutrients,
