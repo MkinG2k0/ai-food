@@ -148,7 +148,7 @@ export function ManualEntryPage() {
       if (!mealId) return;
       navigate(`/meal/${mealId}`, { replace: true });
     } catch {
-      toast.error('Не удалось сохранить фото');
+      toast.error(image ? 'Не удалось сохранить фото' : 'Не удалось сохранить приём');
     } finally {
       setSaving(false);
     }

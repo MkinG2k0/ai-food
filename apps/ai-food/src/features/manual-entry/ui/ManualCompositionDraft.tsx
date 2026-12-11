@@ -7,7 +7,7 @@ import {
   type NutrientKey,
 } from '@/entities/meal';
 import { Button } from '@/shared/ui';
-import { cn } from '@/shared/lib';
+import { cn, generateUuid } from '@/shared/lib';
 import type { ManualCompositionDraftItem } from '../model/buildManualMeal';
 
 const inputClassName = cn(
@@ -23,7 +23,7 @@ export interface ManualCompositionDraftProps {
 
 function emptyItem(): ManualCompositionDraftItem {
   return {
-    id: crypto.randomUUID(),
+    id: generateUuid(),
     name: '',
     calories: 0,
     protein: 0,

@@ -1,7 +1,11 @@
 import { useDiaryStore } from '@/entities/meal';
 import { recordUsageEvent } from '@/features/auth';
 import { queueDiarySync } from '@/features/diary-sync';
-import { saveMealImage, timestampForSelectedDate } from '@/shared/lib';
+import {
+  generateUuid,
+  saveMealImage,
+  timestampForSelectedDate,
+} from '@/shared/lib';
 import {
   buildManualMeal,
   type BuildManualMealInput,
@@ -14,8 +18,8 @@ export type SaveManualMealInput = BuildManualMealInput & {
 export function useSaveManualMeal() {
   return async (input: SaveManualMealInput): Promise<string | null> => {
     const { selectedDate, addMeal } = useDiaryStore.getState();
-    const mealId = crypto.randomUUID();
-    const itemId = crypto.randomUUID();
+    const mealId = generateUuid();
+    const itemId = generateUuid();
     const timestamp = timestampForSelectedDate(selectedDate);
 
     let imageUris: string[] | undefined;

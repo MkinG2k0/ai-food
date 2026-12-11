@@ -2,6 +2,7 @@ import { Filesystem, Directory } from '@capacitor/filesystem';
 import { Capacitor } from '@capacitor/core';
 import { appDebugLog } from './appDebugLog';
 import { compressImageForAi } from './compressImage';
+import { generateUuid } from './uuid';
 import {
   extractMealPhotoId,
   fetchMealPhotoBlobApi,
@@ -113,7 +114,7 @@ export async function saveMealImage(file: File): Promise<string> {
   });
   const data = await blobToBase64(prepared);
   const base64Ms = performance.now() - t0;
-  const photoId = crypto.randomUUID();
+  const photoId = generateUuid();
   const path = `${MEAL_IMAGES_DIR}/${photoId}.jpg`;
 
   rememberBlob(path, prepared);
