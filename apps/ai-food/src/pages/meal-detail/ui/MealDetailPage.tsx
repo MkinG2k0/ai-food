@@ -132,6 +132,8 @@ export function MealDetailPage() {
   }
 
   const canFavorite = currentMeal.status !== 'error';
+  const canPublishStory = Boolean(userToken) && currentMeal.status !== 'error';
+  const storyActive = isMealStoryActive(currentMeal);
 
   function handleToggleFavorite() {
     const before = useFavoritesStore
@@ -232,45 +234,108 @@ export function MealDetailPage() {
                 />
               </div>
             ) : null}
-            <div className="flex justify-end">
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                onClick={() => setPhotosOpen(true)}
-              >
-                <Camera className="mr-1.5 h-4 w-4" />
-                Изменить фото
-              </Button>
-            </div>
+            {canPublishStory ? (
+              <div className="grid grid-cols-2 gap-2">
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  className="w-full"
+                  onClick={() => setPhotosOpen(true)}
+                >
+                  <Camera className="mr-1.5 h-4 w-4" />
+                  Изменить фото
+                </Button>
+                <Button
+                  type="button"
+                  variant="default"
+                  size="sm"
+                  className="w-full"
+                  onClick={() => setPublishStoryOpen(true)}
+                >
+                  <Send className="mr-1.5 h-4 w-4" />
+                  {storyActive ? 'В сторис' : 'Опубликовать'}
+                </Button>
+              </div>
+            ) : (
+              <div className="flex justify-end">
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={() => setPhotosOpen(true)}
+                >
+                  <Camera className="mr-1.5 h-4 w-4" />
+                  Изменить фото
+                </Button>
+              </div>
+            )}
           </div>
         )}
 
         {imageUris.length === 0 && (
-          <div className="flex items-center justify-between gap-3">
+          <div className="space-y-3">
             {foodTypeUi && FoodTypeIcon ? (
-              <div
-                className={`flex h-16 w-16 items-center justify-center rounded-2xl ${foodTypeUi.tileClass}`}
-                aria-label={foodTypeUi.label}
-                role="img"
-              >
-                <FoodTypeIcon
-                  className={`h-7 w-7 ${foodTypeUi.iconClass}`}
-                  aria-hidden
-                />
+              <div className="flex items-center justify-between gap-3">
+                <div
+                  className={`flex h-16 w-16 items-center justify-center rounded-2xl ${foodTypeUi.tileClass}`}
+                  aria-label={foodTypeUi.label}
+                  role="img"
+                >
+                  <FoodTypeIcon
+                    className={`h-7 w-7 ${foodTypeUi.iconClass}`}
+                    aria-hidden
+                  />
+                </div>
+                {!canPublishStory ? (
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    onClick={() => setPhotosOpen(true)}
+                  >
+                    <ImagePlus className="mr-1.5 h-4 w-4" />
+                    Добавить фото
+                  </Button>
+                ) : null}
               </div>
-            ) : (
-              <div />
-            )}
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              onClick={() => setPhotosOpen(true)}
-            >
-              <ImagePlus className="mr-1.5 h-4 w-4" />
-              Добавить фото
-            </Button>
+            ) : !canPublishStory ? (
+              <div className="flex justify-end">
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={() => setPhotosOpen(true)}
+                >
+                  <ImagePlus className="mr-1.5 h-4 w-4" />
+                  Добавить фото
+                </Button>
+              </div>
+            ) : null}
+            {canPublishStory ? (
+              <div className="grid grid-cols-2 gap-2">
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  className="w-full"
+                  onClick={() => setPhotosOpen(true)}
+                >
+                  <ImagePlus className="mr-1.5 h-4 w-4" />
+                  Добавить фото
+                </Button>
+                <Button
+                  type="button"
+                  variant="default"
+                  size="sm"
+                  className="w-full"
+                  onClick={() => setPublishStoryOpen(true)}
+                >
+                  <Send className="mr-1.5 h-4 w-4" />
+                  {storyActive ? 'В сторис' : 'Опубликовать'}
+                </Button>
+              </div>
+            ) : null}
           </div>
         )}
 
@@ -291,20 +356,6 @@ export function MealDetailPage() {
           )}
           {isRefining ? 'Изменяем…' : 'Изменить'}
         </Button>
-
-        {userToken && currentMeal.status !== 'error' ? (
-          <Button
-            type="button"
-            variant={isMealStoryActive(currentMeal) ? 'secondary' : 'outline'}
-            className="w-full"
-            onClick={() => setPublishStoryOpen(true)}
-          >
-            <Send className="h-4 w-4 mr-2" />
-            {isMealStoryActive(currentMeal)
-              ? 'В сторис · изменить'
-              : 'Опубликовать в сторис'}
-          </Button>
-        ) : null}
 
         {featureComposition && (
           <div className="space-y-3">

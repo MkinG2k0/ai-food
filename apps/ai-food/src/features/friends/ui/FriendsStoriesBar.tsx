@@ -1,6 +1,7 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useAuthStore } from '@/features/auth';
 import { useSettingsStore } from '@/features/settings';
+import { fetchFriendMealPhotoBlobApi } from '@/shared/lib';
 import { Skeleton } from '@/shared/ui';
 import type { FriendStoryGroup } from '../api/friendsApi';
 import {
@@ -12,6 +13,83 @@ import {
 import { useFriendStories } from '../model/useFriendsQueries';
 import { FriendStoriesViewer } from './FriendStoriesViewer';
 import { StoryAvatar } from './StoryAvatar';
+
+const previewPhotoUrlCache = new Map<string, string>();
+const previewPhotoInflight = new Map<string, Promise<string | null>>();
+
+function getGroupPreviewPhotoId(group: FriendStoryGroup): string | undefined {
+  for (let i = group.meals.length - 1; i >= 0; i -= 1) {
+    const photoId = group.meals[i]?.photoIds?.[0];
+    if (photoId) return photoId;
+  }
+  return undefined;
+}
+
+function loadPreviewPhotoUrl(
+  userId: string,
+  photoId: string,
+): Promise<string | null> {
+  const key = `${userId}:${photoId}`;
+  const cached = previewPhotoUrlCache.get(key);
+  if (cached) return Promise.resolve(cached);
+
+  const existing = previewPhotoInflight.get(key);
+  if (existing) return existing;
+
+  const promise = fetchFriendMealPhotoBlobApi(userId, photoId)
+    .then((blob) => {
+      if (!blob || blob.size === 0) return null;
+      const url = URL.createObjectURL(blob);
+      previewPhotoUrlCache.set(key, url);
+      return url;
+    })
+    .catch(() => null)
+    .finally(() => {
+      previewPhotoInflight.delete(key);
+    });
+
+  previewPhotoInflight.set(key, promise);
+  return promise;
+}
+
+function StoryGroupCircleAvatar({ group }: { group: FriendStoryGroup }) {
+  const previewPhotoId = getGroupPreviewPhotoId(group);
+  const cacheKey = previewPhotoId ? `${group.userId}:${previewPhotoId}` : null;
+  const [foodPhotoUrl, setFoodPhotoUrl] = useState<string | undefined>(() =>
+    cacheKey ? previewPhotoUrlCache.get(cacheKey) : undefined,
+  );
+
+  useEffect(() => {
+    if (!previewPhotoId || !cacheKey) {
+      setFoodPhotoUrl(undefined);
+      return;
+    }
+    const cached = previewPhotoUrlCache.get(cacheKey);
+    if (cached) {
+      setFoodPhotoUrl(cached);
+      return;
+    }
+
+    let cancelled = false;
+    void loadPreviewPhotoUrl(group.userId, previewPhotoId).then((url) => {
+      if (!cancelled && url) {
+        setFoodPhotoUrl(url);
+      }
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [group.userId, previewPhotoId, cacheKey]);
+
+  return (
+    <StoryAvatar
+      photoUrl={foodPhotoUrl ?? group.photoUrl}
+      displayName={group.displayName}
+      className="h-14 w-14"
+      textClassName="text-base"
+    />
+  );
+}
 
 type FriendsStoriesBarProps = {
   className?: string;
@@ -90,13 +168,8 @@ export function FriendsStoriesBar({
                       : 'rounded-full bg-gradient-to-tr from-emerald-500 via-teal-400 to-amber-400 p-[2.5px]'
                   }
                 >
-                  <span className="block rounded-full bg-background p-[2px]">
-                    <StoryAvatar
-                      photoUrl={group.photoUrl}
-                      displayName={group.displayName}
-                      className="h-14 w-14"
-                      textClassName="text-base"
-                    />
+                  <span className="block overflow-hidden rounded-full bg-background p-[2px]">
+                    <StoryGroupCircleAvatar group={group} />
                   </span>
                 </span>
                 <span className="w-full truncate text-[11px] font-medium leading-tight text-foreground">

@@ -11,9 +11,11 @@ import {
 } from '../api/friendsApi';
 import {
   getCachedFriendRequests,
+  getCachedFriendStories,
   getCachedFriends,
   mergeFriendLists,
   setCachedFriendRequests,
+  setCachedFriendStories,
   setCachedFriends,
 } from './friendsCache';
 
@@ -83,13 +85,22 @@ export function useFriendProfile(userId: string | undefined, enabled = true) {
 }
 
 export function useFriendStories(enabled = true) {
+  const cached = getCachedFriendStories();
+
   return useQuery({
     queryKey: friendStoriesQueryKey,
-    queryFn: async () => (await fetchFriendStories()).stories,
+    queryFn: async () => {
+      const fresh = (await fetchFriendStories()).stories;
+      setCachedFriendStories(fresh);
+      return fresh;
+    },
     staleTime: STORIES_STALE_MS,
     gcTime: FRIENDS_GC_MS,
     enabled,
+    refetchOnMount: 'always',
     refetchOnWindowFocus: true,
+    initialData: cached,
+    initialDataUpdatedAt: cached ? 0 : undefined,
   });
 }
 

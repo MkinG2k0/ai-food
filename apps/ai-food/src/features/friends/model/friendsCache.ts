@@ -1,8 +1,13 @@
-import type { FriendRequestsResponse, FriendSummary } from '../api/friendsApi';
+import type {
+  FriendRequestsResponse,
+  FriendStoryGroup,
+  FriendSummary,
+} from '../api/friendsApi';
 import { useSeenStoriesStore } from './storiesSeenStore';
 
 const FRIENDS_CACHE_KEY = 'ai-food-friends';
 const REQUESTS_CACHE_KEY = 'ai-food-friend-requests';
+const STORIES_CACHE_KEY = 'ai-food-friend-stories';
 
 function readJson(key: string): unknown {
   try {
@@ -67,10 +72,34 @@ export function setCachedFriendRequests(requests: FriendRequestsResponse): void 
   writeJson(REQUESTS_CACHE_KEY, requests);
 }
 
+function isFriendStoryGroup(value: unknown): value is FriendStoryGroup {
+  if (!value || typeof value !== 'object') return false;
+  const v = value as Record<string, unknown>;
+  return (
+    typeof v.userId === 'string' &&
+    typeof v.displayName === 'string' &&
+    typeof v.latestMealAt === 'string' &&
+    Array.isArray(v.meals)
+  );
+}
+
+export function getCachedFriendStories(): FriendStoryGroup[] | undefined {
+  const parsed = readJson(STORIES_CACHE_KEY);
+  if (!Array.isArray(parsed) || !parsed.every(isFriendStoryGroup)) {
+    return undefined;
+  }
+  return parsed;
+}
+
+export function setCachedFriendStories(stories: FriendStoryGroup[]): void {
+  writeJson(STORIES_CACHE_KEY, stories);
+}
+
 export function clearFriendsCache(): void {
   try {
     localStorage.removeItem(FRIENDS_CACHE_KEY);
     localStorage.removeItem(REQUESTS_CACHE_KEY);
+    localStorage.removeItem(STORIES_CACHE_KEY);
   } catch {
     // ignore
   }

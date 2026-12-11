@@ -1,4 +1,3 @@
-import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import type { Meal } from '@ai-food/shared-types';
 import { cn } from '@/shared/lib';
@@ -6,7 +5,6 @@ import { Card, CardContent } from '@/shared/ui';
 import { useRetryAnalyzeMeal } from '@/features/save-meal';
 import { useAuthStore } from '@/features/auth';
 import { useTrackAnalyzeFailureUi } from '@/features/analytics';
-import { PublishStorySheet, isMealStoryActive } from '@/features/friends';
 import { useMealImageState } from '../model/useMealImage';
 import { resolveMealImageUris } from '../model/resolveMealImageUris';
 import { mealDisplayName } from '../model/mealDisplayName';
@@ -30,8 +28,6 @@ function resolveErrorLabel(code: string | undefined): string {
 export function MealCard({ meal, entranceKey }: MealCardProps) {
   const navigate = useNavigate();
   const retry = useRetryAnalyzeMeal();
-  const userToken = useAuthStore((s) => s.userToken);
-  const [publishOpen, setPublishOpen] = useState(false);
   const imageUris = resolveMealImageUris(meal);
   const photoCount = imageUris.length;
   const {
@@ -46,8 +42,6 @@ export function MealCard({ meal, entranceKey }: MealCardProps) {
     minute: '2-digit',
   });
   const canOpenDetail = !isAnalyzing && !isError;
-  const canPublishStory = canOpenDetail && Boolean(userToken);
-  const storyActive = isMealStoryActive(meal);
   const title = mealDisplayName(meal);
   const errorLabel = resolveErrorLabel(meal.analyzeErrorCode);
   const quotaCtaLabel =
@@ -88,7 +82,6 @@ export function MealCard({ meal, entranceKey }: MealCardProps) {
   }
 
   return (
-    <>
     <Card
       role={canOpenDetail ? 'button' : undefined}
       tabIndex={canOpenDetail ? 0 : undefined}
@@ -125,20 +118,8 @@ export function MealCard({ meal, entranceKey }: MealCardProps) {
           quotaCtaLabel={quotaCtaLabel}
           onImageError={handleImageError}
           onRetry={handleRetry}
-          onPublishStory={
-            canPublishStory ? () => setPublishOpen(true) : undefined
-          }
-          isStoryActive={storyActive}
         />
       </CardContent>
     </Card>
-    {publishOpen ? (
-      <PublishStorySheet
-        open
-        onClose={() => setPublishOpen(false)}
-        meal={meal}
-      />
-    ) : null}
-    </>
   );
 }

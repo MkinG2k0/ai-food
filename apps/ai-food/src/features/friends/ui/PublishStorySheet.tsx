@@ -13,6 +13,8 @@ import {
   useMealImageState,
 } from '@/entities/meal';
 import { BottomSheet, Button } from '@/shared/ui';
+import { fetchFriendStories } from '../api/friendsApi';
+import { setCachedFriendStories } from '../model/friendsCache';
 import { friendStoriesQueryKey } from '../model/useFriendsQueries';
 
 const STORY_TTL_MS = 24 * 60 * 60 * 1000;
@@ -57,6 +59,16 @@ export function PublishStorySheet({
   const isActive = isMealStoryActive(meal);
   const hasPhoto = imageUris.length > 0;
 
+  async function refreshStoriesCache() {
+    try {
+      const { stories } = await fetchFriendStories();
+      setCachedFriendStories(stories);
+      queryClient.setQueryData(friendStoriesQueryKey, stories);
+    } catch {
+      await queryClient.invalidateQueries({ queryKey: friendStoriesQueryKey });
+    }
+  }
+
   async function handlePublish(e: React.FormEvent) {
     e.preventDefault();
     if (submitting) return;
@@ -72,7 +84,7 @@ export function PublishStorySheet({
         await syncMealPhotos().catch(() => undefined);
       }
       await syncDiaryMeals({ mode: 'upsert', mealIds: [meal.id] });
-      await queryClient.invalidateQueries({ queryKey: friendStoriesQueryKey });
+      await refreshStoriesCache();
       toast.success(
         isActive ? 'Сторис обновлён' : 'Опубликовано в сторис',
       );
@@ -91,7 +103,7 @@ export function PublishStorySheet({
       unpublishMealFromStory(meal.id);
       if (userToken) {
         await syncDiaryMeals({ mode: 'upsert', mealIds: [meal.id] });
-        await queryClient.invalidateQueries({ queryKey: friendStoriesQueryKey });
+        await refreshStoriesCache();
       }
       toast.success('Снято с публикации');
       onClose();
