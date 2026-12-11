@@ -7,7 +7,6 @@ import {
   FriendRequestRow,
   friendsErrorMessage,
   FriendsStoriesBar,
-  SharePhotosToFriendsButton,
   useAcceptFriendRequestMutation,
   useDeclineFriendRequestMutation,
   useFriendRequests,
@@ -113,8 +112,6 @@ export function FriendsPage() {
           Добавить
         </Button>
       </form>
-
-      <SharePhotosToFriendsButton />
 
       {requestsLoading ? (
         <RequestRowsSkeleton />

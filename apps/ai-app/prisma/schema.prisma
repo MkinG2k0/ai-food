@@ -115,12 +115,15 @@ model Meal {
   customContentEntries Json?
   imageUri             String?
   imageUris            Json?
+  storyPublishedAt     DateTime?
+  storyText            String?
   clientUpdatedAt      DateTime
   deletedAt            DateTime?
   createdAt            DateTime  @default(now())
   updatedAt            DateTime  @updatedAt
 
   @@index([userId, timestamp])
+  @@index([userId, storyPublishedAt])
   @@index([userId, clientUpdatedAt])
 }
 

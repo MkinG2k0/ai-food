@@ -12,8 +12,8 @@ import {
   buildFriendStories,
   displayName,
   friendMealsWindowStart,
+  friendStoriesWindowStart,
   listAcceptedFriends,
-  parseSharePhotosToFriends,
   removeFriendship,
   resolveFriendTarget,
   type FriendRequestItem,
@@ -303,28 +303,16 @@ userFriendsRouter.get(
     const prisma = requireDb();
     const storage = getPhotoStorage();
 
-    const isFriend = await assertFriendship(prisma, payload.sub, friendUserId);
-    if (!isFriend) {
-      throw new ApiError(
-        403,
-        'FRIENDS_ONLY',
-        'Photos are available to friends only.',
-      );
-    }
-
-    const friend = await prisma.user.findUnique({
-      where: { id: friendUserId },
-      select: { clientSettings: true },
-    });
-    if (!friend) {
-      throw new ApiError(404, 'NOT_FOUND', 'User not found.');
-    }
-    if (!parseSharePhotosToFriends(friend.clientSettings)) {
-      throw new ApiError(
-        403,
-        'PHOTOS_PRIVATE',
-        'Friend has disabled meal photo sharing.',
-      );
+    const isSelf = friendUserId === payload.sub;
+    if (!isSelf) {
+      const isFriend = await assertFriendship(prisma, payload.sub, friendUserId);
+      if (!isFriend) {
+        throw new ApiError(
+          403,
+          'FRIENDS_ONLY',
+          'Photos are available to friends only.',
+        );
+      }
     }
 
     const photo = await prisma.mealPhoto.findUnique({
@@ -339,7 +327,11 @@ userFriendsRouter.get(
         userId: friendUserId,
         deletedAt: null,
         status: 'ready',
-        timestamp: { gte: friendMealsWindowStart() },
+        storyPublishedAt: { not: null },
+        OR: [
+          { timestamp: { gte: friendMealsWindowStart() } },
+          { storyPublishedAt: { gte: friendStoriesWindowStart() } },
+        ],
       },
       select: { imageUri: true, imageUris: true },
     });

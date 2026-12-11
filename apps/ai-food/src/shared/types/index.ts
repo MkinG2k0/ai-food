@@ -168,6 +168,10 @@ export interface Meal {
    * Navigate with arrows; never replaces prior answers.
    */
   customContentEntries?: MealCustomContentEntry[];
+  /** ISO timestamp when this meal was explicitly published to stories */
+  storyPublishedAt?: string;
+  /** Optional caption written by the user when publishing to stories */
+  storyText?: string;
   /** ISO clock for LWW diary sync; omitted on legacy local meals */
   clientUpdatedAt?: string;
 }

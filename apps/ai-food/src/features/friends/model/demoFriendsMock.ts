@@ -86,7 +86,6 @@ export function getDemoFriendStories(): FriendStoryGroup[] {
       userId: 'demo-friend-maria',
       displayName: 'Мария',
       username: 'maria_k',
-      sharePhotosToFriends: false,
       latestMealAt: mariaMeal2At,
       meals: [
         {
@@ -174,7 +173,6 @@ export function getDemoFriendStories(): FriendStoryGroup[] {
       userId: 'demo-friend-alex',
       displayName: 'Алексей',
       username: 'alex_fit',
-      sharePhotosToFriends: true,
       latestMealAt: alexMeal2At,
       meals: [
         {
@@ -287,7 +285,6 @@ export function getDemoFriendStories(): FriendStoryGroup[] {
       userId: 'demo-friend-dima',
       displayName: 'Дмитрий',
       username: 'dima_run',
-      sharePhotosToFriends: true,
       latestMealAt: dimaMeal1At,
       meals: [
         {
@@ -366,7 +363,6 @@ export function getDemoFriendProfile(userId: string): FriendProfile | null {
       carbs: 240,
       fiber: 30,
     },
-    sharePhotosToFriends: storyGroup.sharePhotosToFriends,
     meals: storyGroup.meals,
   };
 }

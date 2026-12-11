@@ -584,7 +584,6 @@ describe('GET /user/friends/:userId/profile', () => {
       .set('x-user-token', 'jwt');
     expect(res.status).toBe(200);
     expect(res.body.meals[0]).not.toHaveProperty('imageUri');
-    expect(res.body.sharePhotosToFriends).toBe(true);
   });
 });
 
@@ -651,16 +650,22 @@ describe('GET /user/friends/:userId/photos/:photoId', () => {
     expect(res.body.code).toBe('FRIENDS_ONLY');
   });
 
-  it('403 when friend disabled photo sharing (or default unset)', async () => {
-    mocks.findUnique.mockResolvedValue({ clientSettings: null });
+  it('200 returns own photo without needing friendship', async () => {
+    mocks.assertFriendship.mockResolvedValue(false);
+    mocks.mealPhotoFindUnique.mockResolvedValue({
+      id: validPhotoId,
+      userId: callerId,
+      objectKey: `users/${callerId}/meals/${validPhotoId}`,
+      mimeType: 'image/jpeg',
+      sizeBytes: jpegBytes.length,
+    });
     const res = await request(createApp())
-      .get(`/user/friends/${targetId}/photos/${validPhotoId}`)
+      .get(`/user/friends/${callerId}/photos/${validPhotoId}`)
       .set('x-user-token', 'jwt');
-    expect(res.status).toBe(403);
-    expect(res.body.code).toBe('PHOTOS_PRIVATE');
+    expect(res.status).toBe(200);
   });
 
-  it('404 when photo is not attached to a recent ready meal', async () => {
+  it('404 when photo is not attached to a published meal', async () => {
     mocks.mealFindMany.mockResolvedValue([]);
     const res = await request(createApp())
       .get(`/user/friends/${targetId}/photos/${validPhotoId}`)

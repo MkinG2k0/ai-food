@@ -8,6 +8,7 @@ export {
   type SyncResponse,
 } from './model/mealSyncMerge';
 export { syncDiaryMeals } from './model/syncDiaryMeals';
+export { syncMealPhotos } from './model/syncMealPhotos';
 export { queueDiarySync } from './model/queueDiarySync';
 export { queueFullUserDataSync } from './model/queueFullUserDataSync';
 export { useSyncMealOnLeave } from './model/useSyncMealOnLeave';

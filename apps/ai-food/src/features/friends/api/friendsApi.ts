@@ -128,7 +128,6 @@ export type FriendProfile = {
     carbs: number;
     fiber?: number;
   } | null;
-  sharePhotosToFriends: boolean;
   meals: FriendProfileMeal[];
 };
 
@@ -136,6 +135,8 @@ export type FriendStoryMeal = FriendProfileMeal & {
   fiber: number;
   healthiness?: number;
   healthinessReason?: string;
+  storyPublishedAt?: string;
+  storyText?: string;
 };
 
 export type FriendStoryGroup = {
@@ -143,7 +144,7 @@ export type FriendStoryGroup = {
   displayName: string;
   username: string | null;
   photoUrl?: string;
-  sharePhotosToFriends: boolean;
+  isOwn?: boolean;
   latestMealAt: string;
   meals: FriendStoryMeal[];
 };

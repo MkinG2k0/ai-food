@@ -173,9 +173,7 @@ export function FriendStoriesViewer({
   }, [groupIndex, resetSlideTimer]);
 
   const photoState = useStoryPhotoLoader(groups, groupIndex, slideIndex, open);
-  const canShowPhoto = Boolean(
-    currentGroup?.sharePhotosToFriends && currentMeal?.photoIds?.length,
-  );
+  const canShowPhoto = Boolean(currentMeal?.photoIds?.length);
   const isPhotoLoading = canShowPhoto && photoState.status === 'loading';
   const isPhotoShown =
     canShowPhoto && photoState.status === 'loaded' && Boolean(photoState.src);
@@ -460,6 +458,14 @@ export function FriendStoriesViewer({
               {subtitle ? (
                 <p className="text-sm text-white/70">{subtitle}</p>
               ) : null}
+              {currentMeal.storyText ? (
+                <p
+                  data-testid="story-meal-text"
+                  className="mt-1 max-w-xs rounded-2xl border border-white/15 bg-black/40 px-4 py-2.5 text-sm leading-relaxed text-white/95 backdrop-blur-sm"
+                >
+                  {currentMeal.storyText}
+                </p>
+              ) : null}
             </div>
           )}
         </div>
@@ -497,6 +503,11 @@ export function FriendStoriesViewer({
               type="button"
               className="flex min-w-0 items-center gap-2.5 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/60 rounded-full pr-2"
               onClick={() => {
+                if (currentGroup.isOwn) {
+                  onClose();
+                  navigate('/');
+                  return;
+                }
                 onClose();
                 navigate(`/friends/${currentGroup.userId}`);
               }}
@@ -509,10 +520,12 @@ export function FriendStoriesViewer({
               />
               <div className="min-w-0">
                 <p className="truncate text-sm font-semibold leading-tight text-white">
-                  {currentGroup.displayName}
+                  {currentGroup.isOwn ? 'Вы' : currentGroup.displayName}
                 </p>
                 <p className="text-xs leading-tight text-white/70">
-                  {formatStoryRelativeTime(currentMeal.timestamp)}
+                  {formatStoryRelativeTime(
+                    currentMeal.storyPublishedAt ?? currentMeal.timestamp,
+                  )}
                 </p>
               </div>
             </button>
@@ -536,9 +549,19 @@ export function FriendStoriesViewer({
           onClick={stopChromePropagation}
         >
           {isPhotoShown || isPhotoLoading ? (
-            <p className="mb-2.5 truncate text-base font-semibold text-white drop-shadow-sm">
-              {dishName}
-            </p>
+            <div className="mb-2.5 space-y-1">
+              <p className="truncate text-base font-semibold text-white drop-shadow-sm">
+                {dishName}
+              </p>
+              {currentMeal.storyText ? (
+                <p
+                  data-testid="story-meal-text"
+                  className="line-clamp-3 text-sm leading-snug text-white/95 drop-shadow-sm"
+                >
+                  {currentMeal.storyText}
+                </p>
+              ) : null}
+            </div>
           ) : null}
 
           <button

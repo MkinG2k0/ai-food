@@ -25,14 +25,12 @@ vi.mock('@/shared/ui', async (importOriginal) => {
 });
 
 const photoId1 = '11111111-1111-4111-8111-111111111111';
-const privatePhotoId = '22222222-2222-4222-8222-222222222222';
 
 const groupsFixture: FriendStoryGroup[] = [
   {
     userId: 'friend-a',
     displayName: 'Алексей',
     username: 'alex',
-    sharePhotosToFriends: true,
     latestMealAt: '2026-12-09T14:00:00.000Z',
     meals: [
       {
@@ -79,7 +77,6 @@ const groupsFixture: FriendStoryGroup[] = [
     userId: 'friend-b',
     displayName: 'Мария',
     username: 'maria',
-    sharePhotosToFriends: false,
     latestMealAt: '2026-12-09T15:00:00.000Z',
     meals: [
       {
@@ -92,7 +89,7 @@ const groupsFixture: FriendStoryGroup[] = [
         carbs: 92,
         fiber: 3,
         foodType: 'pizza',
-        photoIds: [privatePhotoId],
+        storyText: 'Домашняя пицца',
         healthiness: 4,
         items: [
           {
@@ -178,7 +175,7 @@ describe('FriendStoriesViewer', () => {
     );
   });
 
-  it('never fetches photos and renders food-type icon placeholder when sharePhotosToFriends is false', () => {
+  it('never fetches photos and renders food-type icon placeholder when meal has no photoIds', () => {
     const fetchPhotoSpy = vi
       .spyOn(sharedLib, 'fetchFriendMealPhotoBlobApi')
       .mockResolvedValue(new Blob(['img'], { type: 'image/jpeg' }));
@@ -190,6 +187,9 @@ describe('FriendStoriesViewer', () => {
     const placeholder = screen.getByTestId('story-food-type-placeholder');
     expect(placeholder).toHaveTextContent('Пицца');
     expect(placeholder).toHaveTextContent('Пицца Пепперони');
+    expect(screen.getByTestId('story-meal-text')).toHaveTextContent(
+      'Домашняя пицца',
+    );
   });
 
   it('opens detailed KBJU sheet on KBJU click and pauses/resumes timer', async () => {

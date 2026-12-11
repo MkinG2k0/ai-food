@@ -8,7 +8,6 @@ import { Button } from '@/shared/ui';
 import { useSharePhotosPromptStore } from '../model/useSharePhotosPromptStore';
 
 export const SHARE_PHOTOS_BUTTON_LABEL = 'Дать доступ к фото друзьям';
-const ENABLED_LABEL = 'Доступ к фото включён';
 
 function useSharePhotosPromptHydrated(): boolean {
   const [hydrated, setHydrated] = useState(() =>
@@ -50,18 +49,16 @@ export function SharePhotosToFriendsButton({
     toast.success('Друзья увидят фото ваших приёмов за 7 дней');
   }
 
-  if (!hydrated || dismissed) return null;
+  if (!hydrated || dismissed || enabled) return null;
 
   const row = (
     <div className={cn('flex w-full items-center gap-2', framed ? undefined : className)}>
       <Button
         type="button"
         className="min-w-0 flex-1"
-        variant={enabled ? 'secondary' : 'default'}
-        disabled={enabled}
         onClick={grantAccess}
       >
-        {enabled ? ENABLED_LABEL : label}
+        {label}
       </Button>
       <button
         type="button"

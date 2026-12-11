@@ -50,5 +50,6 @@ export { FriendRequestRow } from './ui/FriendRequestRow';
 export { FriendsBellButton } from './ui/FriendsBellButton';
 export { FriendsStoriesBar } from './ui/FriendsStoriesBar';
 export { FriendStoriesViewer } from './ui/FriendStoriesViewer';
+export { PublishStorySheet, isMealStoryActive } from './ui/PublishStorySheet';
 export { RemoveFriendButton } from './ui/RemoveFriendButton';
 export { StoryMealDetailSheet } from './ui/StoryMealDetailSheet';

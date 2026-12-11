@@ -1,4 +1,4 @@
-import { Loader2, AlertCircle, Utensils } from 'lucide-react';
+import { Loader2, AlertCircle, Send, Utensils } from 'lucide-react';
 import type { Meal } from '@ai-food/shared-types';
 import { cn } from '@/shared/lib';
 import { Skeleton } from '@/shared/ui';
@@ -19,6 +19,8 @@ export interface MealCardBodyProps {
   className?: string;
   onImageError?: () => void;
   onRetry: (e: React.MouseEvent) => void;
+  onPublishStory?: (e: React.MouseEvent) => void;
+  isStoryActive?: boolean;
   quotaCtaLabel: string;
   errorLabel: string;
 }
@@ -35,6 +37,8 @@ export function MealCardBody({
   className,
   onImageError,
   onRetry,
+  onPublishStory,
+  isStoryActive = false,
   quotaCtaLabel,
   errorLabel,
 }: MealCardBodyProps) {
@@ -148,11 +152,37 @@ export function MealCardBody({
           />
         ) : (
           <>
-            <div className="flex min-w-0 justify-between gap-2 text-sm font-medium">
+            <div className="flex min-w-0 items-center justify-between gap-2 text-sm font-medium">
               <span className="truncate">{title}</span>
-              <span className="ml-1.5 shrink-0 font-normal text-muted-foreground">
-                {time}
-              </span>
+              <div className="flex shrink-0 items-center gap-1.5">
+                {onPublishStory ? (
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      onPublishStory(e);
+                    }}
+                    onKeyDown={(e) => e.stopPropagation()}
+                    aria-label={
+                      isStoryActive
+                        ? 'Обновить сторис'
+                        : 'Опубликовать в сторис'
+                    }
+                    className={cn(
+                      'inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-medium transition-colors',
+                      isStoryActive
+                        ? 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-400'
+                        : 'bg-muted text-muted-foreground hover:text-foreground',
+                    )}
+                  >
+                    <Send className="h-3 w-3" aria-hidden />
+                    <span>{isStoryActive ? 'В сторис' : 'Опубликовать'}</span>
+                  </button>
+                ) : null}
+                <span className="font-normal text-muted-foreground">
+                  {time}
+                </span>
+              </div>
             </div>
             <FoodMacrosBadges
               density="compact"

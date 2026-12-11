@@ -25,9 +25,13 @@ vi.mock('@/features/save-meal', () => ({
 }));
 
 vi.mock('@/features/auth', () => ({
-  useAuthStore: {
-    getState: () => ({ userToken: null }),
-  },
+  useAuthStore: Object.assign(
+    (selector: (s: { userToken: string | null }) => unknown) =>
+      selector({ userToken: null }),
+    {
+      getState: () => ({ userToken: null }),
+    },
+  ),
 }));
 
 vi.mock('@/features/analytics', () => ({

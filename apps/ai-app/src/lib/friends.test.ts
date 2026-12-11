@@ -240,7 +240,6 @@ describe('buildFriendProfile', () => {
       calorieStreak: 4,
       goalKg: 68,
       weightKg: 72.5,
-      sharePhotosToFriends: false,
       targets: { kcal: 2000, protein: 120, fat: 70, carbs: 220, fiber: 25 },
       meals: [
         {
@@ -259,7 +258,7 @@ describe('buildFriendProfile', () => {
     ]);
   });
 
-  it('returns photoIds only when sharePhotosToFriends is true and MealPhoto exists', async () => {
+  it('returns photoIds only when meal has storyPublishedAt and MealPhoto exists', async () => {
     const uuid1 = '11111111-1111-4111-8111-111111111111';
     const uuid2 = '22222222-2222-4222-8222-222222222222';
     const mealTimestamp = new Date('2026-08-20T12:00:00.000Z');
@@ -270,12 +269,13 @@ describe('buildFriendProfile', () => {
       clientStreak: null,
       goalKg: null,
       nutritionProfile: null,
-      clientSettings: { sharePhotosToFriends: true },
+      clientSettings: null,
     });
     const mealFindMany = vi.fn().mockResolvedValue([
       {
         id: 'm1',
         timestamp: mealTimestamp,
+        storyPublishedAt: mealTimestamp,
         name: 'Lunch',
         items: [],
         totalCalories: 350,
@@ -297,11 +297,10 @@ describe('buildFriendProfile', () => {
       'friend-1',
     );
 
-    expect(profile?.sharePhotosToFriends).toBe(true);
     expect(profile?.meals[0].photoIds).toEqual([uuid1]);
   });
 
-  it('omits photoIds when sharePhotosToFriends is false', async () => {
+  it('omits photoIds when meal is not published to stories', async () => {
     const uuid1 = '11111111-1111-4111-8111-111111111111';
     const findUnique = vi.fn().mockResolvedValue({
       id: 'friend-1',
@@ -310,12 +309,13 @@ describe('buildFriendProfile', () => {
       clientStreak: null,
       goalKg: null,
       nutritionProfile: null,
-      clientSettings: { sharePhotosToFriends: false },
+      clientSettings: { sharePhotosToFriends: true },
     });
     const mealFindMany = vi.fn().mockResolvedValue([
       {
         id: 'm1',
         timestamp: new Date('2026-08-20T12:00:00.000Z'),
+        storyPublishedAt: null,
         name: 'Lunch',
         items: [],
         totalCalories: 350,
@@ -553,33 +553,44 @@ describe('buildFriendStories', () => {
   const photo2 = '22222222-2222-4222-8222-222222222222';
   const photoPrivate = '33333333-3333-4333-8333-333333333333';
 
-  it('returns empty array when user has no accepted friends', async () => {
+  it('returns empty array when neither user nor friends have stories', async () => {
+    const userFindUnique = vi.fn().mockResolvedValue({
+      id: 'me',
+      firstName: 'Me',
+      username: 'me',
+      photoUrl: null,
+    });
     const friendRequestFindMany = vi.fn().mockResolvedValue([]);
-    const mealFindMany = vi.fn();
+    const mealFindMany = vi.fn().mockResolvedValue([]);
     const res = await buildFriendStories(
       {
+        user: { findUnique: userFindUnique },
         friendRequest: { findMany: friendRequestFindMany },
         meal: { findMany: mealFindMany },
       } as never,
       'me',
     );
     expect(res).toEqual([]);
-    expect(mealFindMany).not.toHaveBeenCalled();
   });
 
-  it('enforces photo privacy, keeps chronological meals per friend, and sorts friends by latestMealAt desc', async () => {
+  it('includes own stories first, reveals photos/text only for published meals, and supports old published meals', async () => {
     const now = new Date('2026-12-09T15:00:00.000Z');
+    const userFindUnique = vi.fn().mockResolvedValue({
+      id: 'me',
+      firstName: 'Me',
+      username: 'me',
+      photoUrl: null,
+    });
     const friendRequestFindMany = vi.fn().mockResolvedValue([
       {
         fromUserId: 'me',
         toUserId: 'friend-a',
-        fromUser: { id: 'me', firstName: 'Me', username: 'me', photoUrl: null, clientSettings: null },
+        fromUser: { id: 'me', firstName: 'Me', username: 'me', photoUrl: null },
         toUser: {
           id: 'friend-a',
           firstName: 'Алексей',
           username: 'alex',
           photoUrl: 'https://t.me/alex.jpg',
-          clientSettings: { sharePhotosToFriends: true },
         },
       },
       {
@@ -590,29 +601,47 @@ describe('buildFriendStories', () => {
           firstName: 'Мария',
           username: 'maria',
           photoUrl: null,
-          clientSettings: { sharePhotosToFriends: false },
         },
-        toUser: { id: 'me', firstName: 'Me', username: 'me', photoUrl: null, clientSettings: null },
+        toUser: { id: 'me', firstName: 'Me', username: 'me', photoUrl: null },
       },
       {
         fromUserId: 'me',
         toUserId: 'friend-empty',
-        fromUser: { id: 'me', firstName: 'Me', username: 'me', photoUrl: null, clientSettings: null },
+        fromUser: { id: 'me', firstName: 'Me', username: 'me', photoUrl: null },
         toUser: {
           id: 'friend-empty',
           firstName: 'Пустой',
           username: 'empty',
           photoUrl: null,
-          clientSettings: null,
         },
       },
     ]);
 
     const mealFindMany = vi.fn().mockResolvedValue([
       {
+        id: 'm-me-old',
+        userId: 'me',
+        timestamp: new Date('2026-12-05T10:00:00.000Z'),
+        storyPublishedAt: new Date('2026-12-09T11:00:00.000Z'),
+        storyText: 'Старый вкусный завтрак',
+        name: 'Блины',
+        totalCalories: 420,
+        portions: 1,
+        totalGrams: 200,
+        foodType: 'bakery',
+        healthiness: 6,
+        healthinessReason: null,
+        micronutrients: null,
+        imageUri: `meal-images/${photo1}.jpg`,
+        imageUris: [`meal-images/${photo1}.jpg`],
+        items: [],
+      },
+      {
         id: 'm-a-1',
         userId: 'friend-a',
         timestamp: new Date('2026-12-09T08:00:00.000Z'),
+        storyPublishedAt: new Date('2026-12-09T09:00:00.000Z'),
+        storyText: 'Вкусная каша',
         name: 'Овсянка',
         totalCalories: 320,
         portions: 1,
@@ -631,6 +660,8 @@ describe('buildFriendStories', () => {
         id: 'm-b-1',
         userId: 'friend-b',
         timestamp: new Date('2026-12-09T13:00:00.000Z'),
+        storyPublishedAt: null,
+        storyText: null,
         name: 'Пицца Маргарита',
         totalCalories: 780,
         portions: 1,
@@ -649,6 +680,8 @@ describe('buildFriendStories', () => {
         id: 'm-a-2',
         userId: 'friend-a',
         timestamp: new Date('2026-12-09T14:00:00.000Z'),
+        storyPublishedAt: null,
+        storyText: null,
         name: 'Салат Цезарь',
         totalCalories: 450,
         portions: null,
@@ -666,11 +699,13 @@ describe('buildFriendStories', () => {
     ]);
 
     const mealPhotoFindMany = vi.fn().mockResolvedValue([
+      { id: photo1, userId: 'me' },
       { id: photo1, userId: 'friend-a' },
     ]);
 
     const stories = await buildFriendStories(
       {
+        user: { findUnique: userFindUnique },
         friendRequest: { findMany: friendRequestFindMany },
         meal: { findMany: mealFindMany },
         mealPhoto: { findMany: mealPhotoFindMany },
@@ -681,17 +716,26 @@ describe('buildFriendStories', () => {
 
     expect(mealPhotoFindMany).toHaveBeenCalledWith({
       where: {
-        userId: { in: ['friend-a'] },
+        userId: { in: ['me', 'friend-a'] },
         id: { in: [photo1, photo2] },
       },
       select: { id: true, userId: true },
     });
 
-    expect(stories).toHaveLength(2);
-    expect(stories.map((s) => s.userId)).toEqual(['friend-a', 'friend-b']);
+    expect(stories).toHaveLength(3);
+    expect(stories.map((s) => s.userId)).toEqual(['me', 'friend-a', 'friend-b']);
 
-    const alex = stories[0]!;
-    expect(alex.sharePhotosToFriends).toBe(true);
+    const selfGroup = stories[0]!;
+    expect(selfGroup.isOwn).toBe(true);
+    expect(selfGroup.latestMealAt).toBe('2026-12-09T11:00:00.000Z');
+    expect(selfGroup.meals[0]).toMatchObject({
+      id: 'm-me-old',
+      storyText: 'Старый вкусный завтрак',
+      storyPublishedAt: '2026-12-09T11:00:00.000Z',
+      photoIds: [photo1],
+    });
+
+    const alex = stories[1]!;
     expect(alex.photoUrl).toBe('https://t.me/alex.jpg');
     expect(alex.latestMealAt).toBe('2026-12-09T14:00:00.000Z');
     expect(alex.meals.map((m) => m.id)).toEqual(['m-a-1', 'm-a-2']);
@@ -701,12 +745,12 @@ describe('buildFriendStories', () => {
       foodType: 'bowl',
       healthiness: 9,
       healthinessReason: 'Много клетчатки',
+      storyText: 'Вкусная каша',
       photoIds: [photo1],
     });
     expect(alex.meals[1]!.photoIds).toBeUndefined();
 
-    const maria = stories[1]!;
-    expect(maria.sharePhotosToFriends).toBe(false);
+    const maria = stories[2]!;
     expect(maria.photoUrl).toBeUndefined();
     expect(maria.meals[0]).toMatchObject({
       id: 'm-b-1',
@@ -718,18 +762,18 @@ describe('buildFriendStories', () => {
     expect(maria.meals[0]!.photoIds).toBeUndefined();
   });
 
-  it('skips mealPhoto query completely when no friend shares photos', async () => {
+  it('skips mealPhoto query completely when no meal is published to stories', async () => {
+    const userFindUnique = vi.fn().mockResolvedValue(null);
     const friendRequestFindMany = vi.fn().mockResolvedValue([
       {
         fromUserId: 'me',
         toUserId: 'friend-b',
-        fromUser: { id: 'me', firstName: 'Me', username: 'me', photoUrl: null, clientSettings: null },
+        fromUser: { id: 'me', firstName: 'Me', username: 'me', photoUrl: null },
         toUser: {
           id: 'friend-b',
           firstName: 'Мария',
           username: 'maria',
           photoUrl: null,
-          clientSettings: { sharePhotosToFriends: false },
         },
       },
     ]);
@@ -738,6 +782,8 @@ describe('buildFriendStories', () => {
         id: 'm-b-1',
         userId: 'friend-b',
         timestamp: new Date('2026-12-09T13:00:00.000Z'),
+        storyPublishedAt: null,
+        storyText: null,
         name: 'Бургер',
         totalCalories: 600,
         portions: 1,
@@ -755,6 +801,7 @@ describe('buildFriendStories', () => {
 
     const stories = await buildFriendStories(
       {
+        user: { findUnique: userFindUnique },
         friendRequest: { findMany: friendRequestFindMany },
         meal: { findMany: mealFindMany },
         mealPhoto: { findMany: mealPhotoFindMany },

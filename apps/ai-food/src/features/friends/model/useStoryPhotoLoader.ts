@@ -26,13 +26,12 @@ function getNextSlideTarget(
 
   const sameGroupNext = currentGroup.meals[slideIndex + 1];
   if (sameGroupNext) {
-    if (!currentGroup.sharePhotosToFriends) return null;
     const photoId = sameGroupNext.photoIds?.[0];
     return photoId ? { userId: currentGroup.userId, photoId } : null;
   }
 
   const nextGroup = groups[groupIndex + 1];
-  if (!nextGroup || !nextGroup.sharePhotosToFriends) return null;
+  if (!nextGroup) return null;
   const firstNextMeal = nextGroup.meals[0];
   const photoId = firstNextMeal?.photoIds?.[0];
   return photoId ? { userId: nextGroup.userId, photoId } : null;
@@ -70,10 +69,7 @@ export function useStoryPhotoLoader(
 
   const currentGroup = groups[groupIndex];
   const currentMeal = currentGroup?.meals[slideIndex];
-  const currentPhotoId =
-    open && currentGroup?.sharePhotosToFriends
-      ? currentMeal?.photoIds?.[0]
-      : undefined;
+  const currentPhotoId = open ? currentMeal?.photoIds?.[0] : undefined;
 
   useEffect(() => {
     if (!open) return;

@@ -29,7 +29,6 @@ const storyGroups: FriendStoryGroup[] = [
     userId: 'friend-seen',
     displayName: 'Иван',
     username: 'ivan',
-    sharePhotosToFriends: false,
     latestMealAt: '2026-12-09T15:00:00.000Z',
     meals: [
       {
@@ -49,7 +48,6 @@ const storyGroups: FriendStoryGroup[] = [
     userId: 'friend-unseen',
     displayName: 'Анна',
     username: 'anna',
-    sharePhotosToFriends: false,
     latestMealAt: '2026-12-09T12:00:00.000Z',
     meals: [
       {

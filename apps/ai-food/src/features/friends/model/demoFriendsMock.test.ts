@@ -44,8 +44,7 @@ describe('demoFriendsMock integration', () => {
     expect(stories.length).toBe(3);
     const maria = stories.find((s) => s.userId === 'demo-friend-maria');
     const alex = stories.find((s) => s.userId === 'demo-friend-alex');
-    expect(maria?.sharePhotosToFriends).toBe(false);
-    expect(alex?.sharePhotosToFriends).toBe(true);
+    expect(maria?.meals[0]?.photoIds).toBeUndefined();
     expect(alex?.meals[0]?.photoIds?.length).toBe(1);
 
     const photo = await fetchFriendMealPhotoBlobApi(

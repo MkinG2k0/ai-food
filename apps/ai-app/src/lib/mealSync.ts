@@ -45,6 +45,8 @@ export const mealPayloadSchema = z.object({
   disclaimers: z.array(z.string()).optional(),
   customContent: z.string().optional(),
   customContentEntries: z.unknown().optional(),
+  storyPublishedAt: isoDateTime.nullable().optional(),
+  storyText: z.string().max(500).nullable().optional(),
   clientUpdatedAt: isoDateTime,
 });
 
@@ -117,6 +119,8 @@ type MealRow = {
   customContentEntries: unknown;
   imageUri: string | null;
   imageUris: unknown;
+  storyPublishedAt: Date | null;
+  storyText: string | null;
   clientUpdatedAt: Date;
   deletedAt: Date | null;
 };
@@ -178,10 +182,18 @@ export function mealRowToPayload(row: MealRow): MealPayload {
   if (row.customContentEntries != null) {
     payload.customContentEntries = row.customContentEntries;
   }
+  if (row.storyPublishedAt != null) {
+    payload.storyPublishedAt = row.storyPublishedAt.toISOString();
+  }
+  if (row.storyText != null) payload.storyText = row.storyText;
   return payload;
 }
 
 function payloadToWriteData(payload: MealPayload, userId: string) {
+  const storyText =
+    typeof payload.storyText === 'string' && payload.storyText.trim().length > 0
+      ? payload.storyText.trim()
+      : null;
   return {
     id: payload.id,
     userId,
@@ -207,6 +219,10 @@ function payloadToWriteData(payload: MealPayload, userId: string) {
     customContentEntries: payload.customContentEntries ?? null,
     imageUri: payload.imageUri ?? null,
     imageUris: payload.imageUris ?? null,
+    storyPublishedAt: payload.storyPublishedAt
+      ? new Date(payload.storyPublishedAt)
+      : null,
+    storyText,
     clientUpdatedAt: new Date(payload.clientUpdatedAt),
     deletedAt: null as Date | null,
   };
@@ -245,6 +261,8 @@ function buildMealUpdateData(data: ReturnType<typeof payloadToWriteData>) {
     customContentEntries: data.customContentEntries as object | null,
     imageUri: data.imageUri,
     imageUris: data.imageUris as object | null,
+    storyPublishedAt: data.storyPublishedAt,
+    storyText: data.storyText,
     clientUpdatedAt: data.clientUpdatedAt,
     deletedAt: null as Date | null,
   };

@@ -95,6 +95,8 @@ export function sortStoryGroups(
   seenByMealId: Record<string, number>,
 ): FriendStoryGroup[] {
   return [...groups].sort((a, b) => {
+    if (a.isOwn && !b.isOwn) return -1;
+    if (!a.isOwn && b.isOwn) return 1;
     const aSeen = isStoryGroupAllSeen(a, seenByMealId);
     const bSeen = isStoryGroupAllSeen(b, seenByMealId);
     if (aSeen !== bSeen) return aSeen ? 1 : -1;

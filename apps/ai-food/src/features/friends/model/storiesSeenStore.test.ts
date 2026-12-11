@@ -18,7 +18,6 @@ function makeGroup(
     userId,
     displayName: userId,
     username: userId,
-    sharePhotosToFriends: false,
     latestMealAt,
     meals: mealIds.map((id) => ({
       id,

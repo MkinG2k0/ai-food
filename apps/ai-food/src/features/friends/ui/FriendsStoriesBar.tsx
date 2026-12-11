@@ -62,12 +62,15 @@ export function FriendsStoriesBar({
         <div className="flex gap-3 overflow-x-auto pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
           {orderedGroups.map((group, index) => {
             const allSeen = isStoryGroupAllSeen(group, seenByMealId);
+            const label = group.isOwn ? 'Вы' : group.displayName;
             return (
               <button
                 key={group.userId}
                 type="button"
                 data-seen={allSeen ? 'true' : 'false'}
-                aria-label={`История: ${group.displayName}`}
+                aria-label={
+                  group.isOwn ? 'Ваши истории' : `История: ${group.displayName}`
+                }
                 onClick={() =>
                   setViewerSession({
                     groups: orderedGroups,
@@ -97,7 +100,7 @@ export function FriendsStoriesBar({
                   </span>
                 </span>
                 <span className="w-full truncate text-[11px] font-medium leading-tight text-foreground">
-                  {group.displayName}
+                  {label}
                 </span>
               </button>
             );

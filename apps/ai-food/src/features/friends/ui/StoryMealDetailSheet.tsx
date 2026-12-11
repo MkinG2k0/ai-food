@@ -100,9 +100,7 @@ export function StoryMealDetailSheet({
     if (copying || !meal || !friend) return;
     setCopying(true);
     try {
-      const photoFriendId = friend.sharePhotosToFriends
-        ? friend.userId
-        : undefined;
+      const photoFriendId = meal.photoIds?.length ? friend.userId : undefined;
       const copied = await copyFriendMealToDiary(meal, photoFriendId);
       toast.success('Блюдо скопировано в дневник', {
         action: {
@@ -215,6 +213,17 @@ export function StoryMealDetailSheet({
             </div>
           </div>
 
+          {meal.storyText ? (
+            <div className="rounded-2xl border border-border/60 bg-card p-3.5">
+              <p className="text-xs font-medium text-muted-foreground">
+                Комментарий к сторис
+              </p>
+              <p className="mt-1 text-sm leading-relaxed text-foreground">
+                {meal.storyText}
+              </p>
+            </div>
+          ) : null}
+
           {typeof meal.healthiness === 'number' ? (
             <div className="space-y-1.5 rounded-2xl border border-border/60 bg-card p-3.5">
               <div className="flex items-center gap-2">
@@ -264,27 +273,40 @@ export function StoryMealDetailSheet({
         </div>
 
         <div className="flex shrink-0 items-center gap-2 border-t border-border/60 bg-background px-1 pt-3">
-          <Button
-            type="button"
-            className="flex-1"
-            disabled={copying}
-            onClick={() => void handleCopy()}
-          >
-            {copying ? (
-              <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-            ) : (
-              <Copy className="mr-2 h-4 w-4" />
-            )}
-            Скопировать себе
-          </Button>
-          <Button
-            type="button"
-            variant="outline"
-            onClick={() => onOpenFriendProfile(friend.userId)}
-          >
-            <User className="mr-2 h-4 w-4" />
-            Профиль друга
-          </Button>
+          {friend.isOwn ? (
+            <Button
+              type="button"
+              variant="outline"
+              className="flex-1"
+              onClick={() => onCopiedMealOpen(meal.id)}
+            >
+              Открыть в дневнике
+            </Button>
+          ) : (
+            <>
+              <Button
+                type="button"
+                className="flex-1"
+                disabled={copying}
+                onClick={() => void handleCopy()}
+              >
+                {copying ? (
+                  <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                ) : (
+                  <Copy className="mr-2 h-4 w-4" />
+                )}
+                Скопировать себе
+              </Button>
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() => onOpenFriendProfile(friend.userId)}
+              >
+                <User className="mr-2 h-4 w-4" />
+                Профиль друга
+              </Button>
+            </>
+          )}
         </div>
       </div>
     </BottomSheet>

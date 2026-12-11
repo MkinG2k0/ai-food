@@ -1,6 +1,6 @@
 ﻿import { useEffect, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
-import { Camera, ImagePlus, Loader2, PenLine, Star, Trash2 } from 'lucide-react';
+import { Camera, ImagePlus, Loader2, PenLine, Send, Star, Trash2 } from 'lucide-react';
 import { toast } from 'sonner';
 import type { ApiError } from '@ai-food/shared-types';
 import {
@@ -22,6 +22,8 @@ import {
   FoodItemDisplayCard,
   MealSummaryEditor,
 } from '@/features/edit-meal';
+import { useAuthStore } from '@/features/auth';
+import { PublishStorySheet, isMealStoryActive } from '@/features/friends';
 import { useFavoritesStore } from '@/features/favorites';
 import { queueFavoritesSync } from '@/features/favorites-sync';
 import { RefineMealSheet, useRefineMeal } from '@/features/refine-meal';
@@ -51,6 +53,8 @@ export function MealDetailPage() {
   const toggleFavorite = useFavoritesStore((s) => s.toggleFavorite);
   const [refineOpen, setRefineOpen] = useState(false);
   const [photosOpen, setPhotosOpen] = useState(false);
+  const [publishStoryOpen, setPublishStoryOpen] = useState(false);
+  const userToken = useAuthStore((s) => s.userToken);
   const [ingredientPicker, setIngredientPicker] = useState<
     { mode: 'add' } | { mode: 'replace'; itemId: string } | null
   >(null);
@@ -288,6 +292,20 @@ export function MealDetailPage() {
           {isRefining ? 'Изменяем…' : 'Изменить'}
         </Button>
 
+        {userToken && currentMeal.status !== 'error' ? (
+          <Button
+            type="button"
+            variant={isMealStoryActive(currentMeal) ? 'secondary' : 'outline'}
+            className="w-full"
+            onClick={() => setPublishStoryOpen(true)}
+          >
+            <Send className="h-4 w-4 mr-2" />
+            {isMealStoryActive(currentMeal)
+              ? 'В сторис · изменить'
+              : 'Опубликовать в сторис'}
+          </Button>
+        ) : null}
+
         {featureComposition && (
           <div className="space-y-3">
             <div className="flex items-center justify-between gap-2">
@@ -346,6 +364,11 @@ export function MealDetailPage() {
         mealId={mealId}
         imageUris={imageUris}
         images={images}
+      />
+      <PublishStorySheet
+        open={publishStoryOpen}
+        onClose={() => setPublishStoryOpen(false)}
+        meal={currentMeal}
       />
       <SavedIngredientsPickerSheet
         open={ingredientPicker !== null}

@@ -70,7 +70,6 @@ export type FriendProfile = {
     carbs: number;
     fiber?: number;
   } | null;
-  sharePhotosToFriends: boolean;
   meals: FriendProfileMeal[];
 };
 
@@ -78,6 +77,8 @@ export type FriendStoryMeal = FriendProfileMeal & {
   fiber: number;
   healthiness?: number;
   healthinessReason?: string;
+  storyPublishedAt?: string;
+  storyText?: string;
 };
 
 export type FriendStoryGroup = {
@@ -85,7 +86,7 @@ export type FriendStoryGroup = {
   displayName: string;
   username: string | null;
   photoUrl?: string;
-  sharePhotosToFriends: boolean;
+  isOwn?: boolean;
   latestMealAt: string;
   meals: FriendStoryMeal[];
 };
@@ -364,7 +365,6 @@ export async function buildFriendProfile(
   if (!user) return null;
 
   const since = friendMealsWindowStart();
-  const sharePhotos = parseSharePhotosToFriends(user.clientSettings);
 
   const [meals, latestWeight, weightRows] = await Promise.all([
     prisma.meal.findMany({
@@ -387,6 +387,7 @@ export async function buildFriendProfile(
         micronutrients: true,
         imageUri: true,
         imageUris: true,
+        storyPublishedAt: true,
       },
     }),
     prisma.weightEntry.findFirst({
@@ -407,25 +408,24 @@ export async function buildFriendProfile(
 
   let existingPhotoIds = new Set<string>();
   const candidatePhotoIdsByMeal = new Map<string, string[]>();
-  if (sharePhotos) {
-    const allIds = new Set<string>();
-    for (const meal of meals) {
-      const ids = extractMealPhotoIds(meal);
-      if (ids.length > 0) {
-        candidatePhotoIdsByMeal.set(meal.id, ids);
-        for (const id of ids) allIds.add(id);
-      }
+  const allIds = new Set<string>();
+  for (const meal of meals) {
+    if (!meal.storyPublishedAt) continue;
+    const ids = extractMealPhotoIds(meal);
+    if (ids.length > 0) {
+      candidatePhotoIdsByMeal.set(meal.id, ids);
+      for (const id of ids) allIds.add(id);
     }
-    if (allIds.size > 0) {
-      const photoRows = await prisma.mealPhoto.findMany({
-        where: {
-          userId: friendUserId,
-          id: { in: [...allIds] },
-        },
-        select: { id: true },
-      });
-      existingPhotoIds = new Set(photoRows.map((p) => p.id));
-    }
+  }
+  if (allIds.size > 0) {
+    const photoRows = await prisma.mealPhoto.findMany({
+      where: {
+        userId: friendUserId,
+        id: { in: [...allIds] },
+      },
+      select: { id: true },
+    });
+    existingPhotoIds = new Set(photoRows.map((p) => p.id));
   }
 
   return {
@@ -437,11 +437,10 @@ export async function buildFriendProfile(
     weightKg: latestWeight?.kg ?? null,
     weights: uniqueWeightsByDate(weightRows),
     targets: parseNutritionTargets(user.nutritionProfile),
-    sharePhotosToFriends: sharePhotos,
     meals: meals.map((meal) => {
       const macros = sumMealMacros(meal.items);
       const parsedItems = parseFriendMealItems(meal.items);
-      const photoIds = sharePhotos
+      const photoIds = meal.storyPublishedAt
         ? (candidatePhotoIdsByMeal.get(meal.id) ?? []).filter((id) =>
             existingPhotoIds.has(id),
           )
@@ -523,7 +522,6 @@ type StoryFriendUser = {
   firstName: string | null;
   username: string | null;
   photoUrl: string | null;
-  clientSettings: unknown;
 };
 
 const storyFriendUserSelect = {
@@ -531,47 +529,64 @@ const storyFriendUserSelect = {
   firstName: true,
   username: true,
   photoUrl: true,
-  clientSettings: true,
 } as const;
+
+function effectiveStoryTime(meal: {
+  timestamp: Date;
+  storyPublishedAt: Date | null;
+}): Date {
+  if (meal.storyPublishedAt && meal.storyPublishedAt > meal.timestamp) {
+    return meal.storyPublishedAt;
+  }
+  return meal.timestamp;
+}
 
 export async function buildFriendStories(
   prisma: PrismaClient,
   userId: string,
   now = new Date(),
 ): Promise<FriendStoryGroup[]> {
-  const friendRows = await prisma.friendRequest.findMany({
-    where: {
-      status: 'accepted',
-      OR: [{ fromUserId: userId }, { toUserId: userId }],
-    },
-    include: {
-      fromUser: { select: storyFriendUserSelect },
-      toUser: { select: storyFriendUserSelect },
-    },
-  });
+  const [selfUser, friendRows] = await Promise.all([
+    prisma.user.findUnique({
+      where: { id: userId },
+      select: storyFriendUserSelect,
+    }),
+    prisma.friendRequest.findMany({
+      where: {
+        status: 'accepted',
+        OR: [{ fromUserId: userId }, { toUserId: userId }],
+      },
+      include: {
+        fromUser: { select: storyFriendUserSelect },
+        toUser: { select: storyFriendUserSelect },
+      },
+    }),
+  ]);
 
-  const friendsById = new Map<string, StoryFriendUser>();
+  const usersById = new Map<string, StoryFriendUser>();
+  if (selfUser) {
+    usersById.set(selfUser.id, selfUser);
+  }
   for (const row of friendRows) {
     const friend = row.fromUserId === userId ? row.toUser : row.fromUser;
-    if (!friendsById.has(friend.id)) {
-      friendsById.set(friend.id, friend);
+    if (!usersById.has(friend.id)) {
+      usersById.set(friend.id, friend);
     }
   }
 
-  const friendIds = [...friendsById.keys()];
-  if (friendIds.length === 0) return [];
+  const targetUserIds = [...usersById.keys()];
+  if (targetUserIds.length === 0) return [];
 
-  const sharePhotosByFriend = new Map<string, boolean>();
-  for (const [id, friend] of friendsById) {
-    sharePhotosByFriend.set(id, parseSharePhotosToFriends(friend.clientSettings));
-  }
-
+  const windowStart = friendStoriesWindowStart(now);
   const meals = await prisma.meal.findMany({
     where: {
-      userId: { in: friendIds },
+      userId: { in: targetUserIds },
       deletedAt: null,
       status: 'ready',
-      timestamp: { gte: friendStoriesWindowStart(now) },
+      OR: [
+        { timestamp: { gte: windowStart } },
+        { storyPublishedAt: { gte: windowStart } },
+      ],
     },
     orderBy: { timestamp: 'asc' },
     select: {
@@ -589,6 +604,8 @@ export async function buildFriendStories(
       healthinessReason: true,
       imageUri: true,
       imageUris: true,
+      storyPublishedAt: true,
+      storyText: true,
     },
   });
 
@@ -596,22 +613,22 @@ export async function buildFriendStories(
 
   const candidatePhotoIdsByMeal = new Map<string, string[]>();
   const allCandidatePhotoIds = new Set<string>();
-  const photoSharingFriendIds = new Set<string>();
+  const photoPublishingUserIds = new Set<string>();
 
   for (const meal of meals) {
-    if (sharePhotosByFriend.get(meal.userId) !== true) continue;
+    if (!meal.storyPublishedAt) continue;
     const ids = extractMealPhotoIds(meal);
     if (ids.length === 0) continue;
     candidatePhotoIdsByMeal.set(meal.id, ids);
-    photoSharingFriendIds.add(meal.userId);
+    photoPublishingUserIds.add(meal.userId);
     for (const id of ids) allCandidatePhotoIds.add(id);
   }
 
   let validPhotoKeys = new Set<string>();
-  if (allCandidatePhotoIds.size > 0 && photoSharingFriendIds.size > 0) {
+  if (allCandidatePhotoIds.size > 0 && photoPublishingUserIds.size > 0) {
     const photoRows = await prisma.mealPhoto.findMany({
       where: {
-        userId: { in: [...photoSharingFriendIds] },
+        userId: { in: [...photoPublishingUserIds] },
         id: { in: [...allCandidatePhotoIds] },
       },
       select: { id: true, userId: true },
@@ -619,35 +636,39 @@ export async function buildFriendStories(
     validPhotoKeys = new Set(photoRows.map((p) => `${p.userId}:${p.id}`));
   }
 
-  const mealsByFriend = new Map<string, typeof meals>();
+  const mealsByUser = new Map<string, typeof meals>();
   for (const meal of meals) {
-    const bucket = mealsByFriend.get(meal.userId);
+    const bucket = mealsByUser.get(meal.userId);
     if (bucket) {
       bucket.push(meal);
     } else {
-      mealsByFriend.set(meal.userId, [meal]);
+      mealsByUser.set(meal.userId, [meal]);
     }
   }
 
   const groups: FriendStoryGroup[] = [];
 
-  for (const [friendId, friendMeals] of mealsByFriend) {
-    const friend = friendsById.get(friendId);
-    if (!friend || friendMeals.length === 0) continue;
+  for (const [memberId, memberMeals] of mealsByUser) {
+    const member = usersById.get(memberId);
+    if (!member || memberMeals.length === 0) continue;
 
-    const sharePhotos = sharePhotosByFriend.get(friendId) === true;
-    const cappedMeals = friendMeals.slice(-MAX_STORIES_PER_FRIEND);
+    const sortedMeals = [...memberMeals].sort(
+      (a, b) => effectiveStoryTime(a).getTime() - effectiveStoryTime(b).getTime(),
+    );
+    const cappedMeals = sortedMeals.slice(-MAX_STORIES_PER_FRIEND);
 
     const mappedMeals: FriendStoryMeal[] = cappedMeals.map((meal) => {
       const macros = sumMealMacros(meal.items);
       const parsedItems = parseFriendMealItems(meal.items);
       const fiber = parsedItems.reduce((sum, item) => sum + item.fiber, 0);
-      const photoIds = sharePhotos
+      const isPublished = meal.storyPublishedAt != null;
+      const photoIds = isPublished
         ? (candidatePhotoIdsByMeal.get(meal.id) ?? []).filter((id) =>
-            validPhotoKeys.has(`${friendId}:${id}`),
+            validPhotoKeys.has(`${memberId}:${id}`),
           )
         : [];
       const healthinessReason = meal.healthinessReason?.trim();
+      const storyText = isPublished ? meal.storyText?.trim() : undefined;
 
       return {
         id: meal.id,
@@ -675,22 +696,32 @@ export async function buildFriendStories(
           ? { healthiness: meal.healthiness }
           : {}),
         ...(healthinessReason ? { healthinessReason } : {}),
+        ...(meal.storyPublishedAt
+          ? { storyPublishedAt: meal.storyPublishedAt.toISOString() }
+          : {}),
+        ...(storyText ? { storyText } : {}),
       };
     });
 
-    const latestMealAt = mappedMeals[mappedMeals.length - 1]!.timestamp;
-    const photoUrl = friend.photoUrl?.trim();
+    const latestMeal = cappedMeals[cappedMeals.length - 1]!;
+    const latestMealAt = effectiveStoryTime(latestMeal).toISOString();
+    const photoUrl = member.photoUrl?.trim();
+    const isOwn = memberId === userId;
 
     groups.push({
-      userId: friend.id,
-      displayName: displayName(friend),
-      username: friend.username,
+      userId: member.id,
+      displayName: displayName(member),
+      username: member.username,
       ...(photoUrl ? { photoUrl } : {}),
-      sharePhotosToFriends: sharePhotos,
+      ...(isOwn ? { isOwn: true } : {}),
       latestMealAt,
       meals: mappedMeals,
     });
   }
 
-  return groups.sort((a, b) => b.latestMealAt.localeCompare(a.latestMealAt));
+  return groups.sort((a, b) => {
+    if (a.isOwn && !b.isOwn) return -1;
+    if (!a.isOwn && b.isOwn) return 1;
+    return b.latestMealAt.localeCompare(a.latestMealAt);
+  });
 }

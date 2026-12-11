@@ -77,6 +77,8 @@ interface DiaryState {
    * and scale each item's KBJU by its grams ratio (meal totals roll up).
    */
   setMealTotalGrams: (mealId: string, totalGrams: number) => void;
+  publishMealToStory: (mealId: string, storyText?: string) => void;
+  unpublishMealFromStory: (mealId: string) => void;
   clearDiary: () => void;
   setSelectedDate: (date: Date) => void;
 }
@@ -378,6 +380,36 @@ export const useDiaryStore = create<DiaryState>()(
             totalGrams: scaledTotal,
             totalCalories,
           });
+          return { meals };
+        }),
+      publishMealToStory: (mealId, storyText) =>
+        set((state) => {
+          const mealIndex = state.meals.findIndex((m) => m.id === mealId);
+          if (mealIndex === -1) return state;
+
+          const meal = state.meals[mealIndex];
+          const trimmedText = storyText?.trim();
+          const meals = [...state.meals];
+          meals[mealIndex] = withClientClock({
+            ...meal,
+            storyPublishedAt: new Date().toISOString(),
+            storyText: trimmedText ? trimmedText : undefined,
+          });
+          return { meals };
+        }),
+      unpublishMealFromStory: (mealId) =>
+        set((state) => {
+          const mealIndex = state.meals.findIndex((m) => m.id === mealId);
+          if (mealIndex === -1) return state;
+
+          const meal = state.meals[mealIndex];
+          if (!meal.storyPublishedAt && !meal.storyText) return state;
+
+          const meals = [...state.meals];
+          const next = { ...meal };
+          delete next.storyPublishedAt;
+          delete next.storyText;
+          meals[mealIndex] = withClientClock(next);
           return { meals };
         }),
       clearDiary: () => set({ meals: [], pendingDeletes: [] }),
