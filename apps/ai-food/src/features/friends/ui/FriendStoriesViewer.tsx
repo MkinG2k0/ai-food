@@ -1,9 +1,13 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useNavigate } from 'react-router-dom';
-import { ChevronUp, Loader2, X } from 'lucide-react';
+import { ChevronUp, Eye, Loader2, X } from 'lucide-react';
 import { MACRO_COLORS, RING_COLORS } from '@/shared/ui';
-import type { FriendStoryGroup, FriendStoryMeal } from '../api/friendsApi';
+import {
+  recordStoryView,
+  type FriendStoryGroup,
+  type FriendStoryMeal,
+} from '../api/friendsApi';
 import { useSeenStoriesStore } from '../model/storiesSeenStore';
 import { useStoryPhotoLoader } from '../model/useStoryPhotoLoader';
 import { StoryAvatar } from './StoryAvatar';
@@ -89,6 +93,7 @@ export function FriendStoriesViewer({
 
   const elapsedMsRef = useRef(0);
   const gestureRef = useRef<PointerGesture | null>(null);
+  const recordedViewsRef = useRef<Set<string>>(new Set());
 
   useEffect(() => {
     if (!open) return;
@@ -182,7 +187,15 @@ export function FriendStoriesViewer({
   useEffect(() => {
     if (!open || !currentMeal) return;
     markSeen(currentMeal.id);
-  }, [open, currentMeal, markSeen]);
+    if (
+      currentGroup &&
+      !currentGroup.isOwn &&
+      !recordedViewsRef.current.has(currentMeal.id)
+    ) {
+      recordedViewsRef.current.add(currentMeal.id);
+      void recordStoryView(currentMeal.id);
+    }
+  }, [open, currentMeal, currentGroup, markSeen]);
 
   const isPaused =
     !open ||
@@ -530,14 +543,28 @@ export function FriendStoriesViewer({
               </div>
             </button>
 
-            <button
-              type="button"
-              aria-label="Закрыть истории"
-              onClick={onClose}
-              className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-white/90 transition-colors hover:bg-white/15"
-            >
-              <X className="h-5 w-5" />
-            </button>
+            <div className="flex shrink-0 items-center gap-2">
+              {currentGroup.isOwn ? (
+                <div
+                  data-testid="story-view-count"
+                  aria-label={`Просмотры: ${currentMeal.viewCount ?? 0}`}
+                  className="inline-flex items-center gap-1 rounded-full bg-white/15 px-2.5 py-1 text-xs font-medium text-white backdrop-blur-sm"
+                >
+                  <Eye className="h-3.5 w-3.5" aria-hidden />
+                  <span className="tabular-nums">
+                    {currentMeal.viewCount ?? 0}
+                  </span>
+                </div>
+              ) : null}
+              <button
+                type="button"
+                aria-label="Закрыть истории"
+                onClick={onClose}
+                className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-white/90 transition-colors hover:bg-white/15"
+              >
+                <X className="h-5 w-5" />
+              </button>
+            </div>
           </div>
         </div>
 

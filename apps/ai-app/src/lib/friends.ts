@@ -79,6 +79,7 @@ export type FriendStoryMeal = FriendProfileMeal & {
   healthinessReason?: string;
   storyPublishedAt?: string;
   storyText?: string;
+  viewCount?: number;
 };
 
 export type FriendStoryGroup = {
@@ -636,6 +637,19 @@ export async function buildFriendStories(
     validPhotoKeys = new Set(photoRows.map((p) => `${p.userId}:${p.id}`));
   }
 
+  const ownMealIds = meals.filter((m) => m.userId === userId).map((m) => m.id);
+  const viewCountByMealId = new Map<string, number>();
+  if (ownMealIds.length > 0 && prisma.storyView?.groupBy) {
+    const viewRows = await prisma.storyView.groupBy({
+      by: ['mealId'],
+      where: { mealId: { in: ownMealIds } },
+      _count: { viewerId: true },
+    });
+    for (const row of viewRows) {
+      viewCountByMealId.set(row.mealId, row._count.viewerId);
+    }
+  }
+
   const mealsByUser = new Map<string, typeof meals>();
   for (const meal of meals) {
     const bucket = mealsByUser.get(meal.userId);
@@ -700,6 +714,9 @@ export async function buildFriendStories(
           ? { storyPublishedAt: meal.storyPublishedAt.toISOString() }
           : {}),
         ...(storyText ? { storyText } : {}),
+        ...(memberId === userId
+          ? { viewCount: viewCountByMealId.get(meal.id) ?? 0 }
+          : {}),
       };
     });
 

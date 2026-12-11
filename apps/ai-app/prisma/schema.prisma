@@ -75,6 +75,7 @@ model User {
   supportReports         SupportReport[]
   clientAnalyticsEvents  ClientAnalyticsEvent[]
   mealPhotos             MealPhoto[]
+  storyViews             StoryView[]
 }
 
 model MealPhoto {
@@ -121,10 +122,23 @@ model Meal {
   deletedAt            DateTime?
   createdAt            DateTime  @default(now())
   updatedAt            DateTime  @updatedAt
+  storyViews           StoryView[]
 
   @@index([userId, timestamp])
   @@index([userId, storyPublishedAt])
   @@index([userId, clientUpdatedAt])
+}
+
+model StoryView {
+  id       String   @id @default(cuid())
+  mealId   String
+  meal     Meal     @relation(fields: [mealId], references: [id], onDelete: Cascade)
+  viewerId String
+  viewer   User     @relation(fields: [viewerId], references: [id], onDelete: Cascade)
+  viewedAt DateTime @default(now())
+
+  @@unique([mealId, viewerId])
+  @@index([mealId])
 }
 
 model WeightEntry {

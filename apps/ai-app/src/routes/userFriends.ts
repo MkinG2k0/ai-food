@@ -214,6 +214,45 @@ userFriendsRouter.get(
 );
 
 userFriendsRouter.post(
+  '/stories/:mealId/view',
+  asyncHandler(async (req, res) => {
+    const payload = await requireUser(req);
+    const mealId = req.params.mealId?.trim();
+    if (!mealId) {
+      throw new ApiError(400, 'VALIDATION_ERROR', 'Invalid meal id.');
+    }
+
+    const prisma = requireDb();
+    const meal = await prisma.meal.findUnique({
+      where: { id: mealId },
+      select: { id: true, userId: true, deletedAt: true, status: true },
+    });
+    if (!meal || meal.deletedAt || meal.status !== 'ready') {
+      throw new ApiError(404, 'NOT_FOUND', 'Story not found.');
+    }
+    if (meal.userId === payload.sub) {
+      res.status(200).json({ recorded: false });
+      return;
+    }
+
+    const isFriend = await assertFriendship(prisma, payload.sub, meal.userId);
+    if (!isFriend) {
+      throw new ApiError(403, 'FRIENDS_ONLY', 'Stories are available to friends only.');
+    }
+
+    await prisma.storyView.upsert({
+      where: {
+        mealId_viewerId: { mealId: meal.id, viewerId: payload.sub },
+      },
+      create: { mealId: meal.id, viewerId: payload.sub },
+      update: {},
+    });
+
+    res.status(200).json({ recorded: true });
+  }),
+);
+
+userFriendsRouter.post(
   '/requests/:id/accept',
   asyncHandler(async (req, res) => {
     const payload = await requireUser(req);

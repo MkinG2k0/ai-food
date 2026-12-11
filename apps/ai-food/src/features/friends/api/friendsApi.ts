@@ -137,6 +137,7 @@ export type FriendStoryMeal = FriendProfileMeal & {
   healthinessReason?: string;
   storyPublishedAt?: string;
   storyText?: string;
+  viewCount?: number;
 };
 
 export type FriendStoryGroup = {
@@ -277,6 +278,19 @@ export async function fetchFriendStories(): Promise<{
       return { stories: getDemoFriendStories() };
     }
     throw err;
+  }
+}
+
+export async function recordStoryView(mealId: string): Promise<void> {
+  if (isOfflineDemoToken() || isDemoSessionActive()) return;
+  try {
+    const headers = await getQuotaHeaders('other');
+    await fetch(
+      `${gatewayBase()}/user/friends/stories/${encodeURIComponent(mealId)}/view`,
+      { method: 'POST', headers },
+    );
+  } catch {
+    // non-fatal telemetry
   }
 }
 
